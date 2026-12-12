@@ -45,22 +45,24 @@ jobs:
         ./build.sh
         cp AppIcon.icns build/CarpeCast.app/Contents/Resources/
 
-    - name: Package App
+    - name: Prepare Artifact
       working-directory: ./Mac
       run: |
         # 提取版本号和 Hash
         VERSION=$(grep -oE '<key>CFBundleShortVersionString</key>[[:space:]]*<string>[^<]+</string>' CarpeCast-Swift/Info.plist | grep -oE '<string>[^<]+</string>' | sed -e 's/<string>//' -e 's/<\/string>//' | head -1)
         if [ -z "$VERSION" ]; then VERSION="1.0"; fi
         HASH=$(git rev-parse --short HEAD)
-        
-        # 压缩 .app 以防 GitHub Actions 上传时吞掉顶层目录，文件名加上版本号和 Hash
-        cd build
-        ZIP_NAME="CarpeCast-Mac-v${VERSION}-${HASH}.zip"
-        zip -ry "$ZIP_NAME" CarpeCast.app
-        echo "ZIP_NAME=$ZIP_NAME" >> $GITHUB_ENV
+
+        # 将构造好的文件名传递给环境变量，作为 Artifact 名称
+        ARTIFACT_NAME="CarpeCast-Mac-v${VERSION}-${HASH}"
+        echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> $GITHUB_ENV
+
+        # 准备单层结构的上传目录，使 .app 直接在压缩包内
+        mkdir -p artifact_staging
+        mv build/CarpeCast.app artifact_staging/
 
     - name: Upload Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: CarpeCast-Mac
-        path: Mac/build/CarpeCast-Mac-*.zip
+        name: ${{ env.ARTIFACT_NAME }}
+        path: Mac/artifact_staging/
