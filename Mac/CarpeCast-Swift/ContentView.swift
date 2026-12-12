@@ -527,20 +527,10 @@ struct CarpeCastApp: App {
         MenuBarExtra {
             MenuBarContent()
         } label: {
-            Image(nsImage: menuBarIcon)
-                .renderingMode(.template)
-                .frame(width: 18, height: 18)
+            Image(systemName: "play.square")
+                .accessibilityLabel("CarpeCast")
         }
         .menuBarExtraStyle(.menu)
-    }
-
-    private var menuBarIcon: NSImage {
-        let image = NSImage(named: "MenuBarIcon")
-            ?? NSImage(systemSymbolName: "play.circle", accessibilityDescription: "CarpeCast")
-            ?? NSImage()
-        image.size = NSSize(width: 18, height: 18)
-        image.isTemplate = true
-        return image
     }
 }
 

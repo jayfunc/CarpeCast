@@ -45,7 +45,6 @@ chmod +x "$MACOS_DIR/mediaremote-adapter.pl"
 
 # Copy Info.plist and resources
 cp "$SRC_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-cp "$SRC_DIR/MenuBarIcon.png" "$RESOURCES_DIR/" || true
 cp -R "$SRC_DIR/Resources/"*.lproj "$RESOURCES_DIR/"
 
 # Create PkgInfo
