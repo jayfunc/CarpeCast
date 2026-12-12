@@ -61,7 +61,7 @@ Windows, Android, and macOS can change both discovery ports. Keep the receiver a
 
 ### Android
 
-**Requirements:** Android Studio (or Gradle 8.7), JDK 17, and Android SDK 35. The app supports Android 8.0 (API 26) and later.
+**Requirements:** Android Studio (or Gradle 9.5, AGP 9.1), JDK 17, and Android SDK 37. The app supports Android 8.0 (API 26) and later.
 
 Open the `Android` directory in Android Studio to run or build the app. To build from the command line:
 
@@ -130,6 +130,23 @@ Windows/    WinUI 3 receiver: displays media state and sends playback commands
 shared/     Cross-platform wire protocol spec, schemas, and golden vectors
 tools/      Developer tooling, including the protocol conformance kit
 ```
+
+## Releasing
+
+Commits and pull requests run checks only: protocol conformance, Android unit tests, and the macOS build. Installers are built only for tags.
+
+1. Bump the version in `Android/app/build.gradle.kts` (`appVersionName`), `Mac/CarpeCast-Swift/Info.plist` (`CFBundleShortVersionString`), and `Windows/Package.appxmanifest` (`Identity Version`), then push the commit.
+2. Push a tag `vX.Y.Z` that matches those versions. The `Release` workflow runs the tests and publishes:
+   - `CarpeCast-vX.Y.Z-release.apk` (signed)
+   - `CarpeCast_X.Y.Z.0_Test_Windows.zip` (signed MSIX test package)
+   - `CarpeCast-Mac-vX.Y.Z.zip`
+
+Signing comes from repository secrets:
+
+- Android: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
+- Windows: `WINDOWS_PFX_BASE64` (base64 of `Windows/CarpeCast_TemporaryKey.pfx`), optionally `WINDOWS_PFX_PASSWORD`
+
+Encode a keystore without line breaks (`[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks"))` on Windows, or `base64 -w0 release.jks`). Locally, set `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` to sign a release build.
 
 ## Notes
 

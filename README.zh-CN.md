@@ -61,7 +61,7 @@ Windows、Android、macOS 都可在设置中修改两个发现端口；请让两
 
 ### Android
 
-**要求：** Android Studio（或 Gradle 8.7）、JDK 17，以及 Android SDK 35。应用最低支持 Android 8.0（API 26）。
+**要求：** Android Studio（或 Gradle 9.5、AGP 9.1）、JDK 17，以及 Android SDK 37。应用最低支持 Android 8.0（API 26）。
 
 在 Android Studio 中打开 `Android` 目录后即可运行或构建。命令行构建：
 
@@ -127,6 +127,23 @@ Windows/    WinUI 3 接收端，负责显示媒体状态并发送播放控制命
 shared/     跨平台线协议规范、Schema 与黄金报文
 tools/      开发工具，包括协议一致性测试
 ```
+
+## 发布
+
+提交与 PR 只跑检查：协议一致性、Android 单测和 macOS 构建。安装包只在打 tag 时构建。
+
+1. 同步更新三处版本号：`Android/app/build.gradle.kts` 的 `appVersionName`、`Mac/CarpeCast-Swift/Info.plist` 的 `CFBundleShortVersionString`、`Windows/Package.appxmanifest` 的 `Identity Version`，提交。
+2. 推送与版本一致的 tag（如 `vX.Y.Z`）。`Release` 工作流会跑完测试并发布：
+   - `CarpeCast-vX.Y.Z-release.apk`（已签名）
+   - `CarpeCast_X.Y.Z.0_Test_Windows.zip`（已签名 MSIX 测试包）
+   - `CarpeCast-Mac-vX.Y.Z.zip`
+
+签名通过仓库 Secrets 提供：
+
+- Android：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
+- Windows：`WINDOWS_PFX_BASE64`（`Windows/CarpeCast_TemporaryKey.pfx` 的 base64），可选 `WINDOWS_PFX_PASSWORD`
+
+Base64 编码不要换行（Windows 可用 `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks"))`，其他平台用 `base64 -w0 release.jks`）。本地签名 release 包时设置 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 即可。
 
 ## 注意事项
 
