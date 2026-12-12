@@ -3,6 +3,7 @@ namespace CarpeCast.Services;
 public interface ISettingsService
 {
     string DeviceName { get; set; }
+    string DeviceId { get; }
     int DiscoveryPort { get; set; }
     int SenderDiscoveryPort { get; set; }
     string AppTheme { get; set; }

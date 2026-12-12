@@ -18,6 +18,7 @@ public sealed class CoverageTests
             {
                 "chunk-sequence",
                 "command",
+                "control",
                 "discovery.receiver",
                 "discovery.sender",
                 "media-state",

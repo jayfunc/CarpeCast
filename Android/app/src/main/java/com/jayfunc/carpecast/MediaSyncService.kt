@@ -38,6 +38,7 @@ class MediaSyncService : NotificationListenerService() {
     private val TAG = "MediaSyncService"
 
     private lateinit var mediaSessionManager: MediaSessionManager
+    private lateinit var deviceId: String
     @Volatile
     private var activeControllers: List<MediaController> = emptyList()
     @Volatile
@@ -51,6 +52,7 @@ class MediaSyncService : NotificationListenerService() {
     private var discoverySocket: DatagramSocket? = null
     private var dataSocket: DatagramSocket? = null
     private var commandSocket: DatagramSocket? = null
+    private var controlSocket: DatagramSocket? = null
 
     private val pcDataPorts = ConcurrentHashMap<String, Int>()
     private val pcInfoMap = ConcurrentHashMap<String, PcInfo>()
@@ -81,6 +83,7 @@ class MediaSyncService : NotificationListenerService() {
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "carpecast_bg_sync"
         private const val TARGET_PC_OFFLINE_TIMEOUT_MS = 10_000L
+        private const val CONTROL_PORT = 5004
     }
 
     // When screen turns on, blast 3 rapid packets so Windows reconnects within milliseconds
@@ -114,6 +117,7 @@ class MediaSyncService : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         mediaSessionManager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+        deviceId = DeviceIdentity.getOrCreate(this)
         isRunning = true
 
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -508,6 +512,54 @@ class MediaSyncService : NotificationListenerService() {
         }.start()
     }
 
+    private fun startControlListener() {
+        Thread {
+            try {
+                val socket = DatagramSocket(CONTROL_PORT)
+                controlSocket = socket
+                val buffer = ByteArray(4096)
+                while (isRunning) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    socket.receive(packet)
+                    val text = String(packet.data, 0, packet.length)
+                    if (parseControlMessage(text) is ControlParseResult.Hello) {
+                        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+                        val deviceName = (
+                            prefs.getString("device_name", Build.MODEL) ?: Build.MODEL
+                        ).take(256)
+                        val ack = buildControlAckJson(
+                            role = "sender",
+                            deviceId = deviceId,
+                            name = deviceName,
+                            deviceType = currentDeviceType(),
+                            osVersion = "Android ${Build.VERSION.RELEASE}",
+                            port = commandPort,
+                            caps = listOf("playbackSpeed", "chunkedArt"),
+                        )
+                        val data = ack.toByteArray()
+                        socket.send(
+                            DatagramPacket(data, data.size, packet.address, packet.port)
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                if (isRunning) {
+                    FileLogger.w(TAG, "Control listener stopped: $e")
+                }
+            }
+        }.start()
+    }
+
+    private fun currentDeviceType(): String {
+        val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager
+        val isTv = uiModeManager.currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        val isTablet = (resources.configuration.screenLayout and
+            android.content.res.Configuration.SCREENLAYOUT_SIZE_MASK) >=
+            android.content.res.Configuration.SCREENLAYOUT_SIZE_LARGE
+        return if (isTv) "TV" else if (isTablet) "Tablet" else "Phone"
+    }
+
     private fun startNetworkThreads() {
         // 1. Discovery Listener Thread
         Thread {
@@ -627,6 +679,7 @@ class MediaSyncService : NotificationListenerService() {
             try {
                 commandSocket = DatagramSocket(0) // Bind to ephemeral port
                 commandPort = commandSocket?.localPort ?: 5002
+                startControlListener()
                 val buffer = ByteArray(1024)
                 while (isRunning) {
                     val packet = DatagramPacket(buffer, buffer.size)
@@ -821,6 +874,7 @@ class MediaSyncService : NotificationListenerService() {
         discoverySocket?.close()
         dataSocket?.close()
         commandSocket?.close()
+        controlSocket?.close()
         wakeLock?.let { if (it.isHeld) it.release() }
         wifiLock?.let { if (it.isHeld) it.release() }
         multicastLock?.let { if (it.isHeld) it.release() }

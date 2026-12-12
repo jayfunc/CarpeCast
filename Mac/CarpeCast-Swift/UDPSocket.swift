@@ -42,6 +42,12 @@ class UDPSocket {
     }
     
     func startReceiving(handler: @escaping (String, String) -> Void) {
+        startReceivingWithPort { message, ip, _ in
+            handler(message, ip)
+        }
+    }
+
+    func startReceivingWithPort(handler: @escaping (String, String, UInt16) -> Void) {
         isListening = true
         DispatchQueue.global().async {
             var buffer = [UInt8](repeating: 0, count: 65535)
@@ -59,7 +65,8 @@ class UDPSocket {
                     let data = Data(buffer[0..<Int(bytesRead)])
                     if let string = String(data: data, encoding: .utf8) {
                         let ip = String(cString: inet_ntoa(senderAddr.sin_addr))
-                        handler(string, ip)
+                        let port = UInt16(bigEndian: senderAddr.sin_port)
+                        handler(string, ip, port)
                     }
                 }
             }

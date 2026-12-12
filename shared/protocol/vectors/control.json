@@ -1,0 +1,128 @@
+{
+  "spec": "v1",
+  "kind": "control",
+  "vectors": [
+    {
+      "id": "control.hello",
+      "kind": "control",
+      "source": "client",
+      "transport": "udp/control:5004",
+      "payload": {
+        "type": "HELLO",
+        "v": 1
+      },
+      "expect": {
+        "valid": true,
+        "type": "HELLO"
+      }
+    },
+    {
+      "id": "control.receiver-ack",
+      "kind": "control",
+      "source": "windows",
+      "transport": "udp/control:5004",
+      "payload": {
+        "type": "HELLO_ACK",
+        "v": 1,
+        "role": "receiver",
+        "deviceId": "2f1c6f6e-3a4e-4f6e-9d8b-5a8f2c1d7e90",
+        "name": "Jay-PC",
+        "deviceType": "Desktop",
+        "osVersion": "Windows 11",
+        "port": 51234,
+        "caps": [
+          "playbackSpeed",
+          "chunkedArt",
+          "seek"
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "type": "HELLO_ACK",
+        "role": "receiver",
+        "deviceId": "2f1c6f6e-3a4e-4f6e-9d8b-5a8f2c1d7e90",
+        "port": 51234
+      }
+    },
+    {
+      "id": "control.sender-ack",
+      "kind": "control",
+      "source": "android",
+      "transport": "udp/control:5004",
+      "payload": {
+        "type": "HELLO_ACK",
+        "v": 1,
+        "role": "sender",
+        "deviceId": "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+        "name": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "port": 50124,
+        "caps": [
+          "playbackSpeed",
+          "chunkedArt"
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "type": "HELLO_ACK",
+        "role": "sender",
+        "deviceId": "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+        "port": 50124
+      }
+    },
+    {
+      "id": "control.invalid-missing-port",
+      "kind": "control",
+      "source": "windows",
+      "transport": "udp/control:5004",
+      "payload": {
+        "type": "HELLO_ACK",
+        "v": 1,
+        "role": "receiver",
+        "deviceId": "2f1c6f6e-3a4e-4f6e-9d8b-5a8f2c1d7e90",
+        "name": "Jay-PC",
+        "deviceType": "Desktop",
+        "osVersion": "Windows 11"
+      },
+      "expect": {
+        "valid": false,
+        "error": "required"
+      }
+    },
+    {
+      "id": "control.invalid-role",
+      "kind": "control",
+      "source": "android",
+      "transport": "udp/control:5004",
+      "payload": {
+        "type": "HELLO_ACK",
+        "v": 1,
+        "role": "phone",
+        "deviceId": "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+        "name": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "port": 50124
+      },
+      "expect": {
+        "valid": false,
+        "error": "role"
+      }
+    },
+    {
+      "id": "control.invalid-version",
+      "kind": "control",
+      "source": "client",
+      "transport": "udp/control:5004",
+      "payload": {
+        "type": "HELLO",
+        "v": 2
+      },
+      "expect": {
+        "valid": false,
+        "error": "version"
+      }
+    }
+  ]
+}

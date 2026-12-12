@@ -315,3 +315,136 @@ private func parseSeek(_ text: String) -> CommandParseResult {
 
     return parsedCommand(ControlCommandNames.seek, positionMs: position)
 }
+
+// MARK: - Control handshake (UDP 5004)
+
+struct ControlAck: Equatable {
+    let role: String
+    let deviceId: String
+    let name: String
+    let deviceType: String
+    let osVersion: String
+    let port: Int
+    let caps: [String]
+}
+
+enum ControlParseResult {
+    case hello
+    case ack(ControlAck)
+    case failure(String)
+}
+
+func buildControlHello() -> String {
+    "{\"type\":\"HELLO\",\"v\":1}"
+}
+
+func buildControlAck(
+    role: String,
+    deviceId: String,
+    name: String,
+    deviceType: String,
+    osVersion: String,
+    port: Int,
+    caps: [String]
+) -> String {
+    let dictionary: [String: Any] = [
+        "type": "HELLO_ACK",
+        "v": 1,
+        "role": role,
+        "deviceId": deviceId,
+        "name": name,
+        "deviceType": deviceType,
+        "osVersion": osVersion,
+        "port": port,
+        "caps": caps
+    ]
+    guard let data = try? JSONSerialization.data(withJSONObject: dictionary, options: []),
+          let text = String(data: data, encoding: .utf8) else {
+        return "{}"
+    }
+    return text
+}
+
+func parseControlMessage(_ text: String) -> ControlParseResult {
+    guard let data = text.data(using: .utf8),
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        return .failure("json")
+    }
+
+    guard let type = object["type"] as? String,
+          type == "HELLO" || type == "HELLO_ACK" else {
+        return .failure("type")
+    }
+
+    guard let version = (object["v"] as? NSNumber)?.intValue, version == 1 else {
+        return .failure("version")
+    }
+
+    if type == "HELLO" {
+        return .hello
+    }
+
+    guard let role = object["role"] as? String else {
+        return .failure("required")
+    }
+    guard role == "receiver" || role == "sender" else {
+        return .failure("role")
+    }
+
+    guard let deviceId = object["deviceId"] as? String,
+          let name = object["name"] as? String,
+          let deviceType = object["deviceType"] as? String,
+          let osVersion = object["osVersion"] as? String else {
+        return .failure("required")
+    }
+
+    if deviceId.isEmpty || deviceId.count > 128 || !isPrintableAscii(deviceId) {
+        return .failure("type")
+    }
+    if name.isEmpty || name.count > 256
+        || deviceType.isEmpty || deviceType.count > 32
+        || osVersion.isEmpty || osVersion.count > 128 {
+        return .failure("type")
+    }
+
+    guard let portNumber = object["port"] as? NSNumber else {
+        return .failure("required")
+    }
+    let portValue = portNumber.doubleValue
+    if portValue.truncatingRemainder(dividingBy: 1) != 0
+        || portValue < 1 || portValue > 65535 {
+        return .failure("range")
+    }
+
+    var caps: [String] = []
+    if let capsValue = object["caps"] {
+        guard let rawCaps = capsValue as? [Any] else {
+            return .failure("caps")
+        }
+        for item in rawCaps {
+            guard let cap = item as? String, !cap.isEmpty else {
+                return .failure("caps")
+            }
+            caps.append(cap)
+        }
+    }
+
+    return .ack(
+        ControlAck(
+            role: role,
+            deviceId: deviceId,
+            name: name,
+            deviceType: deviceType,
+            osVersion: osVersion,
+            port: Int(portValue),
+            caps: caps
+        )
+    )
+}
+
+private func isPrintableAscii(_ value: String) -> Bool {
+    if value.isEmpty {
+        return false
+    }
+    return value.unicodeScalars.allSatisfy { $0.value >= 33 && $0.value <= 126 }
+}

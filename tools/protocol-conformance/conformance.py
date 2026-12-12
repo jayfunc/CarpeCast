@@ -364,7 +364,13 @@ def parse_media_state(text: str) -> dict[str, Any]:
 
 def load_schemas() -> dict[str, dict[str, Any]]:
     schemas = {}
-    for name in ("announce-v1", "media-state-v1", "disconnect-v1", "command-v1"):
+    for name in (
+        "announce-v1",
+        "media-state-v1",
+        "disconnect-v1",
+        "command-v1",
+        "control-v1",
+    ):
         path = SCHEMA_DIR / f"{name}.schema.json"
         schemas[name] = json.loads(path.read_text(encoding="utf-8"))
     return schemas
@@ -483,6 +489,80 @@ def check_media_state_vector(
         return "schema: " + "; ".join(errors)
 
     return compare_fields(result["payload"], expected.get("fields"))
+
+
+def parse_control(obj: Any) -> dict[str, Any]:
+    if not isinstance(obj, dict):
+        raise ParseError("not-object")
+
+    message_type = obj.get("type")
+    if message_type not in ("HELLO", "HELLO_ACK"):
+        raise ParseError("type", "unknown control message type")
+
+    version = obj.get("v")
+    if not isinstance(version, int) or isinstance(version, bool) or version != 1:
+        raise ParseError("version", "unsupported control version")
+
+    if message_type == "HELLO":
+        return {"valid": True, "type": "HELLO"}
+
+    for field in ("role", "deviceId", "name", "deviceType", "osVersion", "port"):
+        if field not in obj:
+            raise ParseError("required", f"missing {field}")
+
+    role = obj["role"]
+    if role not in ("receiver", "sender"):
+        raise ParseError("role", "role must be receiver or sender")
+
+    device_id = obj["deviceId"]
+    if not isinstance(device_id, str) or not PRINTABLE_RE.fullmatch(device_id):
+        raise ParseError("type", "deviceId must be printable ASCII")
+    if len(device_id) > 128:
+        raise ParseError("too-long", "deviceId is too long")
+
+    for field, limit in (("name", 256), ("deviceType", 32), ("osVersion", 128)):
+        value = obj[field]
+        if not isinstance(value, str) or not value:
+            raise ParseError("type", f"{field} must be a non-empty string")
+        if len(value) > limit:
+            raise ParseError("too-long", f"{field} is too long")
+
+    port = obj["port"]
+    if not isinstance(port, int) or isinstance(port, bool):
+        raise ParseError("type", "port must be an integer")
+    if not 1 <= port <= 65535:
+        raise ParseError("range", "port is out of range")
+
+    caps = obj.get("caps")
+    if caps is not None:
+        if not isinstance(caps, list) or any(
+            not isinstance(cap, str) or not cap for cap in caps
+        ):
+            raise ParseError("caps", "caps must be an array of strings")
+
+    return {
+        "valid": True,
+        "type": "HELLO_ACK",
+        "role": role,
+        "deviceId": device_id,
+        "port": port,
+    }
+
+
+def check_control_vector(vector: dict[str, Any], schemas: dict[str, Any]) -> str | None:
+    expected = vector["expect"]
+    try:
+        parsed = parse_control(vector["payload"])
+    except ParseError as exc:
+        return expect_error_code(exc, expected)
+
+    if not expected.get("valid"):
+        return expect_error_code(None, expected)
+
+    errors = validate_schema(schemas, "control-v1", vector["payload"])
+    if errors:
+        return "schema: " + "; ".join(errors)
+    return compare_fields(parsed, expected)
 
 
 def check_command_vector(vector: dict[str, Any], schemas: dict[str, Any]) -> str | None:
@@ -608,6 +688,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         "media-state": lambda v, s: check_media_state_vector(v, s),
         "raw": lambda v, s: check_media_state_vector(v, s),
         "command": lambda v, s: check_command_vector(v, s),
+        "control": lambda v, s: check_control_vector(v, s),
     }
 
     for vector in vectors:
@@ -1339,6 +1420,47 @@ def cmd_fake_sender(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_probe_control(args: argparse.Namespace) -> int:
+    payload = json_bytes({"type": "HELLO", "v": 1})
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(args.timeout)
+    try:
+        for attempt in range(1, args.attempts + 1):
+            try:
+                sock.sendto(payload, (args.host, args.port))
+                raw, addr = sock.recvfrom(65535)
+            except socket.timeout:
+                print(f"probe-control: attempt {attempt} timed out")
+                continue
+            except OSError as exc:
+                # Windows reports ICMP port-unreachable as WSAECONNRESET; a peer
+                # may still be finishing startup, so retry.
+                if isinstance(exc, ConnectionResetError) or getattr(exc, "winerror", None) == 10054:
+                    print(f"probe-control: attempt {attempt} port unreachable")
+                    continue
+                print(f"probe-control: {exc}")
+                return 1
+
+            try:
+                parsed = parse_control(json.loads(raw.decode("utf-8")))
+            except (UnicodeDecodeError, json.JSONDecodeError, ParseError) as exc:
+                print(f"probe-control: invalid response: {exc}")
+                continue
+
+            print(
+                json.dumps(
+                    {"from": f"{addr[0]}:{addr[1]}", **parsed},
+                    ensure_ascii=False,
+                )
+            )
+            return 0
+    finally:
+        sock.close()
+
+    print("probe-control: no valid HELLO_ACK")
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="CarpeCast protocol v1 conformance kit"
@@ -1353,6 +1475,15 @@ def build_parser() -> argparse.ArgumentParser:
     loopback = sub.add_parser("loopback", help="run reference receiver and sender")
     loopback.add_argument("--timeout", type=float, default=8.0)
     loopback.set_defaults(func=cmd_loopback)
+
+    probe = sub.add_parser(
+        "probe-control", help="send HELLO to a real peer on UDP 5004"
+    )
+    probe.add_argument("host")
+    probe.add_argument("--port", type=int, default=5004)
+    probe.add_argument("--timeout", type=float, default=2.0)
+    probe.add_argument("--attempts", type=int, default=3)
+    probe.set_defaults(func=cmd_probe_control)
 
     fake_receiver = sub.add_parser("fake-receiver", help="simulate a Windows receiver")
     fake_receiver.add_argument("--name", default="Protocol-Test-PC")

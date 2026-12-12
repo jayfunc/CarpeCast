@@ -19,6 +19,7 @@ public class NetworkService : INetworkService
     private CancellationTokenSource? _cts;
     private UdpClient? _dataClient;
     private UdpClient? _discoveryClient;
+    private UdpClient? _controlClient;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DeviceModel> _senderCache = new();
     private readonly AlbumArtAssembler _albumArtAssembler = new();
 
@@ -44,6 +45,7 @@ public class NetworkService : INetworkService
         StartDataListenerTask(_cts.Token);
         StartDiscoveryListenerTask(_cts.Token);
         StartAlbumArtCleanupTask(_cts.Token);
+        StartControlListenerTask(_cts.Token);
     }
 
     public void StopListening()
@@ -59,6 +61,10 @@ public class NetworkService : INetworkService
         _discoveryClient?.Close();
         _discoveryClient?.Dispose();
         _discoveryClient = null;
+
+        _controlClient?.Close();
+        _controlClient?.Dispose();
+        _controlClient = null;
     }
 
     private int _dataPort = 0;
@@ -102,6 +108,51 @@ public class NetworkService : INetworkService
                     }
                 }
                 await Task.Delay(2000, token);
+            }
+        }, token);
+    }
+
+    private void StartControlListenerTask(CancellationToken token)
+    {
+        Task.Run(async () =>
+        {
+            try
+            {
+                _controlClient = new UdpClient(ControlHandshakeCodec.ControlPort);
+                while (!token.IsCancellationRequested)
+                {
+                    var result = await _controlClient.ReceiveAsync();
+                    var parsed = ControlHandshakeCodec.Parse(
+                        Encoding.UTF8.GetString(result.Buffer));
+                    if (!parsed.Success || !parsed.IsHello || _dataPort <= 0)
+                    {
+                        continue;
+                    }
+
+                    var osName = Environment.OSVersion.Version.Build >= 22000
+                        ? "Windows 11"
+                        : "Windows 10";
+                    var ack = ControlHandshakeCodec.BuildAck(
+                        "receiver",
+                        _settings.DeviceId,
+                        _settings.DeviceName,
+                        "Desktop",
+                        osName,
+                        _dataPort,
+                        new[] { "playbackSpeed", "chunkedArt", "seek" });
+                    var data = Encoding.UTF8.GetBytes(ack);
+                    await _controlClient.SendAsync(
+                        data,
+                        data.Length,
+                        result.RemoteEndPoint);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "Control listener stopped");
+                }
             }
         }, token);
     }

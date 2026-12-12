@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carpecast.local/protocol/v1/control.schema.json",
+  "title": "CarpeCast v1 control handshake",
+  "description": "HELLO requests and HELLO_ACK responses exchanged over UDP 5004.",
+  "type": "object",
+  "required": [
+    "type",
+    "v"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "HELLO",
+        "HELLO_ACK"
+      ]
+    },
+    "v": {
+      "type": "integer",
+      "const": 1
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "receiver",
+        "sender"
+      ]
+    },
+    "deviceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[!-~]+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "deviceType": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "osVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "caps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      }
+    }
+  },
+  "additionalProperties": true
+}

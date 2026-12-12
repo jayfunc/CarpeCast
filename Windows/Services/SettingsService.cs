@@ -13,6 +13,7 @@ public class SettingsService : ISettingsService
     }
 
     public string DeviceName { get; set; } = "PC";
+    public string DeviceId { get; private set; } = string.Empty;
     public int DiscoveryPort { get; set; } = 5001;
     public int SenderDiscoveryPort { get; set; } = 5000;
     
@@ -38,6 +39,8 @@ public class SettingsService : ISettingsService
     public void Initialize()
     {
         DeviceName = _localSettings.Values["DeviceName"] as string ?? Environment.MachineName;
+        DeviceId = _localSettings.Values["DeviceId"] as string ?? Guid.NewGuid().ToString();
+        _localSettings.Values["DeviceId"] = DeviceId;
         
         if (string.IsNullOrEmpty(_localSettings.Values["DeviceName"] as string))
         {

@@ -17,11 +17,21 @@ class NetworkManager: ObservableObject {
     @Published var connectedDevice: DiscoveredDevice? = nil
     
     let deviceName = Host.current().localizedName ?? "Mac"
+    let deviceId: String = {
+        let key = "deviceId"
+        if let existing = UserDefaults.standard.string(forKey: key), !existing.isEmpty {
+            return existing
+        }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: key)
+        return id
+    }()
     
     private var discoverySocket: UDPSocket?
     private var commandSocket: UDPSocket?
     private var broadcastSocket: UDPSocket?
     private var syncSocket: UDPSocket?
+    private var controlSocket: UDPSocket?
     
     // Album art caching: only compress + send when track changes
     private var lastSentTrackKey: String = ""
@@ -48,6 +58,7 @@ class NetworkManager: ObservableObject {
     init() {
         startDiscoveryListener()
         startCommandListener()
+        startControlListener()
         startBroadcasting()
         startSyncing()
         startCleanupTimer()
@@ -58,6 +69,7 @@ class NetworkManager: ObservableObject {
         commandSocket?.close()
         broadcastSocket?.close()
         syncSocket?.close()
+        controlSocket?.close()
         
         broadcastTimer?.invalidate()
         syncTimer?.invalidate()
@@ -65,6 +77,7 @@ class NetworkManager: ObservableObject {
         
         startDiscoveryListener()
         startCommandListener()
+        startControlListener()
         startBroadcasting()
         startSyncing()
         startCleanupTimer()
@@ -183,6 +196,32 @@ class NetworkManager: ObservableObject {
         }
     }
     
+    private func startControlListener() {
+        controlSocket = UDPSocket()
+        if controlSocket?.bind(port: 5004) == true {
+            controlSocket?.startReceivingWithPort { [weak self] (msg, ip, port) in
+                guard let self = self,
+                      self.commandPort > 0,
+                      case .hello = parseControlMessage(msg) else {
+                    return
+                }
+
+                let ack = buildControlAck(
+                    role: "sender",
+                    deviceId: self.deviceId,
+                    name: self.deviceName,
+                    deviceType: "Desktop",
+                    osVersion: "macOS",
+                    port: Int(self.commandPort),
+                    caps: ["playbackSpeed", "chunkedArt"]
+                )
+                self.controlSocket?.send(string: ack, to: ip, port: port)
+            }
+        } else {
+            cLog("Failed to bind control socket")
+        }
+    }
+
     private func startBroadcasting() {
         broadcastSocket = UDPSocket()
         broadcastSocket?.enableBroadcast()

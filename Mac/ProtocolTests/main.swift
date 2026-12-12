@@ -180,6 +180,82 @@ func makePayload(
     )
 }
 
+func runControlTests(directory: URL) throws {
+    let vectors = try loadVectors(named: "control.json", from: directory)
+
+    for vector in vectors {
+        guard let id = vector["id"] as? String,
+              let payload = vector["payload"] as? [String: Any],
+              let expect = vector["expect"] as? [String: Any],
+              let expectedValid = expect["valid"] as? Bool else {
+            failures.append("control: malformed vector.")
+            continue
+        }
+
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+              let text = String(data: data, encoding: .utf8) else {
+            failures.append("\(id): could not serialize vector.")
+            continue
+        }
+
+        let result = parseControlMessage(text)
+
+        if !expectedValid {
+            guard case .failure(let error) = result else {
+                failures.append("\(id): expected invalid, but the parser accepted it.")
+                continue
+            }
+            if let expectedError = expect["error"] as? String, error != expectedError {
+                failures.append(
+                    "\(id): expected error '\(expectedError)', got '\(error)'."
+                )
+            }
+            continue
+        }
+
+        switch result {
+        case .hello:
+            if (expect["type"] as? String) != "HELLO" {
+                failures.append("\(id): unexpected HELLO.")
+            }
+        case .ack(let ack):
+            check(ack.role == (expect["role"] as? String ?? ack.role), "\(id): role mismatch.")
+            check(
+                ack.deviceId == (expect["deviceId"] as? String ?? ack.deviceId),
+                "\(id): deviceId mismatch."
+            )
+            check(
+                ack.port == (intValue(expect["port"]) ?? ack.port),
+                "\(id): port mismatch."
+            )
+        case .failure(let error):
+            failures.append("\(id): expected valid, got '\(error)'.")
+        }
+    }
+
+    let hello = parseControlMessage(buildControlHello())
+    guard case .hello = hello else {
+        failures.append("control builder: HELLO did not round-trip.")
+        return
+    }
+
+    let ackJson = buildControlAck(
+        role: "sender",
+        deviceId: "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+        name: "Pixel 9",
+        deviceType: "Phone",
+        osVersion: "Android 15",
+        port: 50124,
+        caps: ["playbackSpeed", "chunkedArt"]
+    )
+    guard case .ack(let ack) = parseControlMessage(ackJson) else {
+        failures.append("control builder: ACK did not round-trip.")
+        return
+    }
+    check(ack.role == "sender", "control builder: role mismatch.")
+    check(ack.port == 50124, "control builder: port mismatch.")
+}
+
 func runBuilderTests() {
     let base = buildMediaStateDictionary(makePayload())
     check(base["title"] as? String == "夜曲", "builder: title mismatch.")
@@ -273,6 +349,7 @@ if arguments.count > 1 {
 do {
     try runDiscoveryTests(directory: vectorDirectory)
     try runCommandTests(directory: vectorDirectory)
+    try runControlTests(directory: vectorDirectory)
 } catch {
     print("Protocol tests: failed to read vectors: \(error)")
     exit(1)

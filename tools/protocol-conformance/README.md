@@ -36,6 +36,17 @@ Starts a reference receiver and sender on loopback ports and verifies:
 
 This is the CI self-test. It tests the kit, not the native apps.
 
+## Probe the control handshake
+
+Every app now answers `HELLO` on UDP 5004. Probe a running peer directly:
+
+```powershell
+python tools/protocol-conformance/conformance.py probe-control 192.168.1.100
+```
+
+A valid response reports role, deviceId, name, and the peer's dynamic data or
+command port. This is the same handshake the manual-IP UI will use.
+
 ## Test a real app
 
 The fake endpoints speak the same protocol as the kit. They are useful when
