@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class MediaSyncService : NotificationListenerService() {
@@ -42,6 +43,7 @@ class MediaSyncService : NotificationListenerService() {
     @Volatile
     private var activeController: MediaController? = null
 
+    @Volatile
     private var selectedPcIp: InetAddress? = null
     private val discoveredPcs = ConcurrentHashMap<String, InetAddress>()
     private val pcLastSeen = ConcurrentHashMap<String, Long>()
@@ -56,7 +58,10 @@ class MediaSyncService : NotificationListenerService() {
     private var senderDiscoveryPort = 5003
     private var commandPort = 0
 
+    @Volatile
     private var targetConnectedPcIp: String? = null
+    private var lastNotificationOnline: Boolean? = null
+    private var lastNotificationName: String? = null
 
     // Album art caching: only compress + send when track changes
     private var lastSentTrackKey: String = ""
@@ -75,6 +80,7 @@ class MediaSyncService : NotificationListenerService() {
     companion object {
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "carpecast_bg_sync"
+        private const val TARGET_PC_OFFLINE_TIMEOUT_MS = 10_000L
     }
 
     // When screen turns on, blast 3 rapid packets so Windows reconnects within milliseconds
@@ -184,7 +190,9 @@ class MediaSyncService : NotificationListenerService() {
         // Start as foreground service with a persistent notification.
         // connectedDevice is not subject to the Android 15 dataSync 6-hour cap.
         createNotificationChannel()
-        val notification = buildNotification(targetConnectedPcIp?.let { pcInfoMap[it]?.name })
+        val notification = buildNotification()
+        lastNotificationOnline = isTargetPcOnline()
+        lastNotificationName = targetConnectedPcIp?.let { pcInfoMap[it]?.name }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -214,7 +222,16 @@ class MediaSyncService : NotificationListenerService() {
         }
     }
 
-    private fun buildNotification(connectedPcName: String?): android.app.Notification {
+    private fun isTargetPcOnline(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val target = targetConnectedPcIp ?: return false
+        return isConnectionAlive(
+            pcLastSeen[target],
+            nowMs,
+            TARGET_PC_OFFLINE_TIMEOUT_MS,
+        )
+    }
+
+    private fun buildNotification(): android.app.Notification {
         val openIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).apply {
@@ -222,7 +239,8 @@ class MediaSyncService : NotificationListenerService() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val contentText = if (connectedPcName != null) {
+        val connectedPcName = targetConnectedPcIp?.let { pcInfoMap[it]?.name }
+        val contentText = if (isTargetPcOnline() && connectedPcName != null) {
             getString(R.string.notification_title_connected, connectedPcName)
         } else {
             getString(R.string.notification_title_idle)
@@ -238,9 +256,20 @@ class MediaSyncService : NotificationListenerService() {
             .build()
     }
 
-    private fun updateForegroundNotification(connectedPcName: String?) {
+    private fun updateForegroundNotification() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIFICATION_ID, buildNotification(connectedPcName))
+        nm.notify(NOTIFICATION_ID, buildNotification())
+    }
+
+    private fun refreshForegroundNotification() {
+        val name = targetConnectedPcIp?.let { pcInfoMap[it]?.name }
+        val online = isTargetPcOnline()
+        if (lastNotificationOnline == online && lastNotificationName == name) {
+            return
+        }
+        lastNotificationOnline = online
+        lastNotificationName = name
+        updateForegroundNotification()
     }
 
 
@@ -321,6 +350,7 @@ class MediaSyncService : NotificationListenerService() {
         var isPlaying = false
         var position = 0L
         var duration = 0L
+        var playbackSpeed = 1.0
 
         if (controller != null) {
             val allowAll = prefs.getBoolean("allow_all_sources", true)
@@ -334,6 +364,7 @@ class MediaSyncService : NotificationListenerService() {
             album = metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
             isPlaying = playbackState?.state == PlaybackState.STATE_PLAYING
             position = playbackState?.position ?: 0L
+            playbackSpeed = playbackState?.playbackSpeed?.toDouble() ?: 1.0
             if (playbackState?.state == PlaybackState.STATE_PLAYING) {
                 val timeDelta = android.os.SystemClock.elapsedRealtime() - playbackState.lastPositionUpdateTime
                 position += (timeDelta * playbackState.playbackSpeed).toLong()
@@ -405,30 +436,61 @@ class MediaSyncService : NotificationListenerService() {
         val isTablet = (resources.configuration.screenLayout and android.content.res.Configuration.SCREENLAYOUT_SIZE_MASK) >= android.content.res.Configuration.SCREENLAYOUT_SIZE_LARGE
         val devType = if (isTv) "TV" else if (isTablet) "Tablet" else "Phone"
 
-        val json = buildMediaStateJson(
-            MediaStatePayload(
-                title = title,
-                artist = artist,
-                album = album,
-                isPlaying = isPlaying,
-                positionMs = position,
-                durationMs = duration,
-                commandPort = commandPort,
-                deviceName = deviceName,
-                deviceType = devType,
-                osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
-                // Only include albumArt when art changed; absence = "keep cached art on receiver"
-                albumArtBase64 = if (isNewArt) cachedAlbumArtBase64 else null,
-            )
+        val payload = MediaStatePayload(
+            title = title,
+            artist = artist,
+            album = album,
+            isPlaying = isPlaying,
+            positionMs = position,
+            durationMs = duration,
+            commandPort = commandPort,
+            deviceName = deviceName,
+            deviceType = devType,
+            osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
+            // Chunk packets carry no albumArt; absent = "keep cached art on receiver".
+            albumArtBase64 = null,
+            playbackSpeed = playbackSpeed,
         )
+
+        val chunkPackets = mutableListOf<String>()
+        val finalPackets = mutableListOf<String>()
+        if (isNewArt && cachedAlbumArtBase64.isNotEmpty()) {
+            val chunks = splitAlbumArtChunks(cachedAlbumArtBase64)
+            val transferId = UUID.randomUUID().toString()
+            chunks.forEachIndexed { index, chunk ->
+                chunkPackets += buildMediaStateChunkJson(
+                    payload,
+                    transferId,
+                    index,
+                    chunks.size,
+                    chunk,
+                )
+            }
+            finalPackets += buildMediaStateJson(payload)
+        } else {
+            finalPackets += buildMediaStateJson(
+                payload.copy(albumArtBase64 = if (isNewArt) "" else null)
+            )
+        }
 
         val targetDataPort = pcDataPorts[ip.hostAddress] ?: 5000
 
         Thread {
             try {
-                val data = json.toByteArray()
-                val packet = DatagramPacket(data, data.size, ip, targetDataPort)
-                dataSocket?.send(packet)
+                // Retry chunks once; the receiver assembles idempotently.
+                if (chunkPackets.isNotEmpty()) {
+                    repeat(2) { attempt ->
+                        chunkPackets.forEach { json ->
+                            val data = json.toByteArray()
+                            dataSocket?.send(DatagramPacket(data, data.size, ip, targetDataPort))
+                        }
+                        if (attempt == 0) Thread.sleep(50)
+                    }
+                }
+                finalPackets.forEach { json ->
+                    val data = json.toByteArray()
+                    dataSocket?.send(DatagramPacket(data, data.size, ip, targetDataPort))
+                }
             } catch (e: Exception) {
             }
         }.start()
@@ -476,10 +538,11 @@ class MediaSyncService : NotificationListenerService() {
                                 MediaStateRepository.updateAvailablePcs(
                                     discoveredPcs.keys().toList(), pcInfoMap.toMap()
                                 )
-                                if (targetConnectedPcIp == ipString) {
-                                    Handler(Looper.getMainLooper()).post {
-                                        updateForegroundNotification(deviceName)
-                                    }
+                            }
+
+                            if (targetConnectedPcIp == ipString) {
+                                Handler(Looper.getMainLooper()).post {
+                                    refreshForegroundNotification()
                                 }
                             }
                             
@@ -508,8 +571,11 @@ class MediaSyncService : NotificationListenerService() {
                         val entry = iterator.next()
                         if (now - entry.value > 5000) {
                             if (targetConnectedPcIp == entry.key) {
-                                // Prevent timeout for explicitly connected PC
-                                // It might just be missing broadcast packets due to Doze/locked screen
+                                // Keep the pinned receiver so it can reconnect automatically,
+                                // but let the notification reflect a prolonged silence.
+                                Handler(Looper.getMainLooper()).post {
+                                    refreshForegroundNotification()
+                                }
                                 continue
                             }
                             
@@ -572,14 +638,14 @@ class MediaSyncService : NotificationListenerService() {
                             Commands.CONNECT_REQUEST -> {
                                 val ipStr = packet.address.hostAddress
                                 targetConnectedPcIp = ipStr
+                                ipStr?.let { pcLastSeen[it] = System.currentTimeMillis() }
                                 getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("targetConnectedPcIp", ipStr).apply()
                                 selectedPcIp = packet.address
                                 MediaStateRepository.updateSelectedPcIp(ipStr)
                                 // Reset art key so the next send includes the current art for the new receiver
                                 lastSentTrackKey = ""
-                                val pcName = ipStr?.let { pcInfoMap[it]?.name }
                                 Handler(Looper.getMainLooper()).post {
-                                    updateForegroundNotification(pcName)
+                                    refreshForegroundNotification()
                                     sendActiveMediaState()
                                 }
                             }
@@ -591,7 +657,7 @@ class MediaSyncService : NotificationListenerService() {
                                     MediaStateRepository.updateSelectedPcIp(null)
                                 }
                                 Handler(Looper.getMainLooper()).post {
-                                    updateForegroundNotification(null)
+                                    refreshForegroundNotification()
                                 }
                             }
                             else -> handleCommand(parsed.command)
@@ -602,7 +668,20 @@ class MediaSyncService : NotificationListenerService() {
             }
         }.start()
 
-        // 4. Sender Presence Broadcast Thread
+        // 4. Periodic state heartbeat so the receiver can correct drift and lost packets
+        Thread {
+            try {
+                while (isRunning) {
+                    if (selectedPcIp != null && activeController != null) {
+                        Handler(Looper.getMainLooper()).post { sendActiveMediaState() }
+                    }
+                    Thread.sleep(3000)
+                }
+            } catch (e: Exception) {
+            }
+        }.start()
+
+        // 5. Sender Presence Broadcast Thread
         Thread {
             try {
                 val broadcastSocket = DatagramSocket()
@@ -654,11 +733,12 @@ class MediaSyncService : NotificationListenerService() {
             val ipStr = intent.getStringExtra("ip")
             if (ipStr != null && discoveredPcs.containsKey(ipStr)) {
                 targetConnectedPcIp = ipStr
+                pcLastSeen[ipStr] = System.currentTimeMillis()
                 getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("targetConnectedPcIp", ipStr).apply()
                 selectedPcIp = discoveredPcs[ipStr]
                 MediaStateRepository.updateSelectedPcIp(ipStr)
                 lastSentTrackKey = "" // Reset so art is included in the first packet to new receiver
-                updateForegroundNotification(pcInfoMap[ipStr]?.name)
+                refreshForegroundNotification()
                 sendActiveMediaState()
             }
             return START_STICKY
@@ -670,7 +750,7 @@ class MediaSyncService : NotificationListenerService() {
             getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("targetConnectedPcIp").apply()
             selectedPcIp = null
             MediaStateRepository.updateSelectedPcIp(null)
-            updateForegroundNotification(null)
+            refreshForegroundNotification()
             return START_STICKY
         }
 

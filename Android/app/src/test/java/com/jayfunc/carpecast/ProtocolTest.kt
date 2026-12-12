@@ -166,6 +166,7 @@ class ProtocolTest {
             deviceType = "Phone",
             osVersion = "Android 15",
             albumArtBase64 = null,
+            playbackSpeed = 1.5,
         )
 
         val withoutArt = JSONObject(buildMediaStateJson(base))
@@ -179,6 +180,7 @@ class ProtocolTest {
         assertEquals("Pixel 9", withoutArt.getString("deviceName"))
         assertEquals("Phone", withoutArt.getString("deviceType"))
         assertEquals("Android 15", withoutArt.getString("osVersion"))
+        assertEquals(1.5, withoutArt.getDouble("playbackSpeed"), 0.0001)
         assertFalse(withoutArt.has("albumArt"))
         assertFalse(withoutArt.has("albumArtTransferId"))
 
@@ -191,10 +193,51 @@ class ProtocolTest {
         assertFalse(withArt.has("albumArtTransferId"))
 
         val clamped = JSONObject(
-            buildMediaStateJson(base.copy(positionMs = -5, durationMs = -1))
+            buildMediaStateJson(
+                base.copy(positionMs = -5, durationMs = -1, playbackSpeed = -1.0)
+            )
         )
         assertEquals(0L, clamped.getLong("position"))
         assertEquals(0L, clamped.getLong("duration"))
+        assertEquals(0.0, clamped.getDouble("playbackSpeed"), 0.0001)
+    }
+
+    @Test
+    fun albumArtChunksCarryBaseAndChunkFields() {
+        val chunks = splitAlbumArtChunks(png1x1, chunkSize = 32)
+        assertEquals(3, chunks.size)
+        assertEquals(png1x1, chunks.joinToString(""))
+
+        val payload = MediaStatePayload(
+            title = "夜曲",
+            artist = "周杰伦",
+            album = "十一月的萧邦",
+            isPlaying = true,
+            positionMs = 61234,
+            durationMs = 226000,
+            commandPort = 50124,
+            deviceName = "Pixel 9",
+            deviceType = "Phone",
+            osVersion = "Android 15",
+            playbackSpeed = 1.25,
+        )
+        val chunkJson = JSONObject(
+            buildMediaStateChunkJson(
+                payload = payload,
+                transferId = "test-transfer",
+                index = 1,
+                count = chunks.size,
+                chunk = chunks[1],
+            )
+        )
+
+        assertEquals("夜曲", chunkJson.getString("title"))
+        assertEquals(1.25, chunkJson.getDouble("playbackSpeed"), 0.0001)
+        assertFalse(chunkJson.has("albumArt"))
+        assertEquals("test-transfer", chunkJson.getString("albumArtTransferId"))
+        assertEquals(1, chunkJson.getInt("albumArtChunkIndex"))
+        assertEquals(3, chunkJson.getInt("albumArtChunkCount"))
+        assertEquals(chunks[1], chunkJson.getString("albumArtChunk"))
     }
 
     @Test

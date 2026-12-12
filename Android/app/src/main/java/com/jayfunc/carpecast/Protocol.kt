@@ -140,9 +140,10 @@ data class MediaStatePayload(
     val deviceType: String,
     val osVersion: String,
     val albumArtBase64: String? = null,
+    val playbackSpeed: Double = 1.0,
 )
 
-fun buildMediaStateJson(payload: MediaStatePayload): String {
+private fun buildBaseMediaStateJson(payload: MediaStatePayload): JSONObject {
     return JSONObject().apply {
         put("title", payload.title)
         put("artist", payload.artist)
@@ -151,12 +152,45 @@ fun buildMediaStateJson(payload: MediaStatePayload): String {
         // PlaybackState.POSITION_UNKNOWN is -1; receivers require non-negative.
         put("position", payload.positionMs.coerceAtLeast(0L))
         put("duration", payload.durationMs.coerceAtLeast(0L))
+        put(
+            "playbackSpeed",
+            if (payload.playbackSpeed.isFinite()) {
+                payload.playbackSpeed.coerceAtLeast(0.0)
+            } else {
+                0.0
+            },
+        )
         put("commandPort", payload.commandPort)
         put("deviceName", payload.deviceName)
         put("deviceType", payload.deviceType)
         put("osVersion", payload.osVersion)
-        payload.albumArtBase64?.let { put("albumArt", it) }
+    }
+}
+
+fun buildMediaStateJson(payload: MediaStatePayload): String {
+    val json = buildBaseMediaStateJson(payload)
+    payload.albumArtBase64?.let { json.put("albumArt", it) }
+    return json.toString()
+}
+
+fun buildMediaStateChunkJson(
+    payload: MediaStatePayload,
+    transferId: String,
+    index: Int,
+    count: Int,
+    chunk: String,
+): String {
+    return buildBaseMediaStateJson(payload).apply {
+        put("albumArtTransferId", transferId)
+        put("albumArtChunkIndex", index)
+        put("albumArtChunkCount", count)
+        put("albumArtChunk", chunk)
     }.toString()
+}
+
+fun splitAlbumArtChunks(albumArtBase64: String, chunkSize: Int = 1000): List<String> {
+    require(chunkSize > 0) { "chunkSize must be positive" }
+    return albumArtBase64.chunked(chunkSize)
 }
 
 fun buildDisconnectJson(): String = JSONObject().put("command", "DISCONNECT").toString()
