@@ -16,7 +16,7 @@ CarpeCast is a local-network application suite that syncs media playback from an
 
 - **Windows**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases) | [Microsoft Store](https://apps.microsoft.com/detail/9PNM741WNTGZ)
 - **Android**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases)
-- **Mac (Experimental)**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases)
+- **Mac (Experimental, macOS 26+)**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases)
 
 ## Features
 
@@ -87,9 +87,9 @@ dotnet build Windows\CarpeCast.csproj -p:Platform=x64 -p:AppxPackage=true -p:App
 
 Install the generated `Windows\AppPackages\CarpeCast_*_Test\CarpeCast_*.msix`, or use Visual Studio's Deploy action. Running the unpackaged executable is not supported because the app uses package identity for settings.
 
-### Mac (Experimental)
+### Mac (Experimental, macOS 26+)
 
-**Requirements:** macOS with Xcode command line tools (`swiftc`), or the GitHub Actions macOS runner; Python 3 with Pillow to generate the app icon.
+**Requirements:** macOS 26 (Tahoe) or later with the Xcode 26 command line tools (macOS 26 SDK), or the GitHub Actions macOS runner; Python 3 with Pillow to generate the app icon.
 
 The macOS sender is a SwiftUI app with persistent settings, a menu bar item, and a manual IP connection. It reads global media state through `MediaRemote` and falls back to `AppleScript` for Apple Music or Spotify when direct automation is required.
 

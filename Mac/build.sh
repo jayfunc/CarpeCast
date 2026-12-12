@@ -17,13 +17,13 @@ printf 'enum BuildInfo { static let commitHash = "%s" }\n' "$(git rev-parse --sh
 
 # Compile SwiftUI App
 swiftc -O \
-    -target x86_64-apple-macosx11.0 \
-    "$SRC_DIR"/ContentView.swift "$SRC_DIR"/MediaManager.swift "$SRC_DIR"/NetworkManager.swift "$SRC_DIR"/Protocol.swift "$SRC_DIR"/UDPSocket.swift "$SRC_DIR"/PlayerView.swift "$SRC_DIR"/FileLogger.swift "$BUILD_DIR"/BuildInfo.swift \
+    -target x86_64-apple-macosx26.0 \
+    "$SRC_DIR"/ContentView.swift "$SRC_DIR"/MediaManager.swift "$SRC_DIR"/NetworkManager.swift "$SRC_DIR"/Protocol.swift "$SRC_DIR"/UDPSocket.swift "$SRC_DIR"/PlayerView.swift "$SRC_DIR"/FileLogger.swift "$SRC_DIR"/Localization.swift "$BUILD_DIR"/BuildInfo.swift \
     -o "$MACOS_DIR/${APP_NAME}_x86_64"
 
 swiftc -O \
-    -target arm64-apple-macosx11.0 \
-    "$SRC_DIR"/ContentView.swift "$SRC_DIR"/MediaManager.swift "$SRC_DIR"/NetworkManager.swift "$SRC_DIR"/Protocol.swift "$SRC_DIR"/UDPSocket.swift "$SRC_DIR"/PlayerView.swift "$SRC_DIR"/FileLogger.swift "$BUILD_DIR"/BuildInfo.swift \
+    -target arm64-apple-macosx26.0 \
+    "$SRC_DIR"/ContentView.swift "$SRC_DIR"/MediaManager.swift "$SRC_DIR"/NetworkManager.swift "$SRC_DIR"/Protocol.swift "$SRC_DIR"/UDPSocket.swift "$SRC_DIR"/PlayerView.swift "$SRC_DIR"/FileLogger.swift "$SRC_DIR"/Localization.swift "$BUILD_DIR"/BuildInfo.swift \
     -o "$MACOS_DIR/${APP_NAME}_arm64"
 
 lipo -create -output "$MACOS_DIR/$APP_NAME" "$MACOS_DIR/${APP_NAME}_x86_64" "$MACOS_DIR/${APP_NAME}_arm64"
@@ -46,6 +46,7 @@ chmod +x "$MACOS_DIR/mediaremote-adapter.pl"
 # Copy Info.plist and resources
 cp "$SRC_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 cp "$SRC_DIR/MenuBarIcon.png" "$RESOURCES_DIR/" || true
+cp -R "$SRC_DIR/Resources/"*.lproj "$RESOURCES_DIR/"
 
 # Create PkgInfo
 echo -n "APPL????" > "$APP_BUNDLE/Contents/PkgInfo"
