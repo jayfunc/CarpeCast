@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 struct PlayerView: View {
-    private var mediaManager = MediaManager.shared
+    private var mediaManager: MediaManager { MediaManager.shared }
     @AppStorage("language") private var language: String = "System"
     @State private var isDragging = false
     @State private var dragPosition: Double = 0.0

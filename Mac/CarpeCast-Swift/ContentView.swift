@@ -6,7 +6,7 @@ private enum SidebarDestination: Hashable {
     case devices
 }
 
-func colorScheme(for theme: String) -> ColorScheme? {
+func resolvedColorScheme(for theme: String) -> ColorScheme? {
     switch theme {
     case "Light": return .light
     case "Dark": return .dark
@@ -49,14 +49,14 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 540)
-        .preferredColorScheme(colorScheme(for: theme))
+        .preferredColorScheme(resolvedColorScheme(for: theme))
     }
 
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
 }
 
 struct DevicesView: View {
-    private var networkManager = NetworkManager.shared
+    private var networkManager: NetworkManager { NetworkManager.shared }
     @AppStorage("language") private var language: String = "System"
     @State private var isAddingByIP = false
 
@@ -144,13 +144,17 @@ struct DevicesView: View {
 }
 
 struct AddDeviceByIPView: View {
-    private var networkManager = NetworkManager.shared
+    private var networkManager: NetworkManager { NetworkManager.shared }
     @AppStorage("language") private var language: String = "System"
     let onClose: () -> Void
 
     @State private var ip = ""
     @State private var isConnecting = false
     @State private var errorMessage: String? = nil
+
+    init(onClose: @escaping () -> Void) {
+        self.onClose = onClose
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -339,7 +343,7 @@ struct SettingsView: View {
             .navigationTitle(localized("Settings"))
         }
         .frame(width: 520)
-        .preferredColorScheme(colorScheme(for: theme))
+        .preferredColorScheme(resolvedColorScheme(for: theme))
     }
 
     private func restartNetworking() {
