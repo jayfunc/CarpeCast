@@ -1,0 +1,246 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Verify tag matches app versions
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ANDROID=$(grep -oP 'val appVersionName = "\K[^"]+' Android/app/build.gradle.kts)
+          MAC=$(python3 -c "import plistlib; print(plistlib.load(open('Mac/CarpeCast-Swift/Info.plist','rb'))['CFBundleShortVersionString'])")
+          WINDOWS=$(grep -oP 'Identity[^>]*Version="\K[0-9.]+' Windows/Package.appxmanifest | head -1)
+          echo "tag=$TAG android=$ANDROID mac=$MAC windows=$WINDOWS"
+          if [ "$VERSION" != "$ANDROID" ] || [ "$VERSION" != "$MAC" ] || [ "$WINDOWS" != "$VERSION.0" ]; then
+            echo "::error::Tag $TAG must match Android/Mac/Windows versions (android=$ANDROID, mac=$MAC, windows=$WINDOWS). Bump all three, commit, then tag."
+            exit 1
+          fi
+
+      - name: Protocol conformance
+        run: |
+          python tools/protocol-conformance/conformance.py check --quiet
+          python tools/protocol-conformance/conformance.py loopback
+
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+
+      - name: Install Android SDK packages
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+          if [ -d "$ANDROID_HOME/platforms/android-37.0" ] \
+            && [ -d "$ANDROID_HOME/build-tools/36.0.0" ]; then
+            echo "Android SDK packages already installed"
+            exit 0
+          fi
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 (and its password/alias secrets)."
+            exit 1
+          fi
+
+      - name: Build signed release APK
+        working-directory: ./Android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/carpecast-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+          APK="app/build/outputs/apk/release/CarpeCast-v${{ needs.verify.outputs.version }}-release.apk"
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: Android/app/build/outputs/apk/release/CarpeCast-v${{ needs.verify.outputs.version }}-release.apk
+          if-no-files-found: error
+
+  windows:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check signing secret
+        env:
+          PFX: ${{ secrets.WINDOWS_PFX_BASE64 }}
+        run: |
+          if (-not $env:PFX) {
+            throw "Missing WINDOWS_PFX_BASE64 (base64 of Windows/CarpeCast_TemporaryKey.pfx)."
+          }
+
+      - name: Decode package certificate
+        env:
+          PFX: ${{ secrets.WINDOWS_PFX_BASE64 }}
+        run: |
+          [IO.File]::WriteAllBytes(
+            "$env:GITHUB_WORKSPACE\Windows\CarpeCast_TemporaryKey.pfx",
+            [Convert]::FromBase64String($env:PFX)
+          )
+
+      - name: Run protocol tests
+        run: dotnet test Windows/CarpeCast.Protocol.Tests/CarpeCast.Protocol.Tests.csproj --nologo
+
+      - name: Build MSIX test package
+        env:
+          PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: |
+          $args = @(
+            "build", "Windows/CarpeCast.csproj",
+            "-p:Platform=x64", "-c", "Release",
+            "-p:AppxPackage=true", "-p:AppxBundle=Never",
+            "-p:AppxSymbolPackageEnabled=false", "-p:GenerateTestArtifacts=false"
+          )
+          if ($env:PFX_PASSWORD) { $args += "-p:PackageCertificatePassword=$env:PFX_PASSWORD" }
+          dotnet @args
+
+      - name: Zip Test package
+        run: |
+          $test = Get-ChildItem Windows/AppPackages -Directory -Filter "CarpeCast_*_Test" |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $test) { throw "No CarpeCast_*_Test package was produced." }
+          $dest = "CarpeCast_${{ needs.verify.outputs.version }}.0_Test_Windows.zip"
+          Compress-Archive -Path "$($test.FullName)\*" -DestinationPath $dest -Force
+          Get-Item $dest | Select-Object Name,Length
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: CarpeCast_${{ needs.verify.outputs.version }}.0_Test_Windows.zip
+          if-no-files-found: error
+
+  macos:
+    needs: verify
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pillow
+
+      - name: Generate App Icon
+        working-directory: ./Mac
+        run: |
+          python -c "from PIL import Image; Image.open('../Windows/Assets/CarpeCast-logo.png').resize((512,512)).save('AppIcon.icns')"
+
+      - name: Run Protocol Tests
+        working-directory: ./Mac
+        run: |
+          chmod +x run-protocol-tests.sh
+          ./run-protocol-tests.sh
+
+      - name: Build Native Swift App
+        working-directory: ./Mac
+        run: |
+          chmod +x build.sh
+          ./build.sh
+          cp AppIcon.icns build/CarpeCast.app/Contents/Resources/
+
+      - name: Package app
+        working-directory: ./Mac
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/CarpeCast.app \
+            "CarpeCast-Mac-${GITHUB_REF_NAME}.zip"
+          ls -lh "CarpeCast-Mac-${GITHUB_REF_NAME}.zip"
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: Mac/CarpeCast-Mac-${{ github.ref_name }}.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [verify, android, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

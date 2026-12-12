@@ -1,0 +1,60 @@
+name: macOS Checks
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - 'Mac/**'
+      - 'shared/protocol/schema/**'
+      - 'shared/protocol/vectors/**'
+      - '.github/workflows/macos.yml'
+  pull_request:
+    paths:
+      - 'Mac/**'
+      - 'shared/protocol/schema/**'
+      - 'shared/protocol/vectors/**'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pillow
+
+    - name: Generate App Icon
+      working-directory: ./Mac
+      run: |
+        python -c "from PIL import Image; Image.open('../Windows/Assets/CarpeCast-logo.png').resize((512,512)).save('AppIcon.icns')"
+
+    - name: Run Protocol Tests
+      working-directory: ./Mac
+      run: |
+        chmod +x run-protocol-tests.sh
+        ./run-protocol-tests.sh
+
+    - name: Build Native Swift App
+      working-directory: ./Mac
+      run: |
+        chmod +x build.sh
+        ./build.sh
+        cp AppIcon.icns build/CarpeCast.app/Contents/Resources/

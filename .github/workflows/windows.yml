@@ -1,0 +1,50 @@
+name: Windows Checks
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - 'Windows/**'
+      - 'shared/protocol/schema/**'
+      - 'shared/protocol/vectors/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'Windows/**'
+      - 'shared/protocol/schema/**'
+      - 'shared/protocol/vectors/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run protocol tests
+        run: dotnet test Windows/CarpeCast.Protocol.Tests/CarpeCast.Protocol.Tests.csproj --nologo
+
+      - name: Build app (compile only)
+        run: >
+          dotnet build Windows/CarpeCast.csproj
+          -p:Platform=x64 -c Debug
+          -p:AppxPackage=false
+          -p:AppxPackageSigningEnabled=false
+          -p:GenerateTestArtifacts=false
+          -p:AppxBundle=Never
