@@ -17,7 +17,11 @@ class NetworkManager: ObservableObject {
     @Published var discoveredDevices: [DiscoveredDevice] = []
     @Published var connectedDevice: DiscoveredDevice? = nil
     
-    let deviceName = Host.current().localizedName ?? "Mac"
+    var deviceName: String {
+        let saved = UserDefaults.standard.string(forKey: "deviceName")?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? (Host.current().localizedName ?? "Mac") : saved
+    }
     let deviceId: String = {
         let key = "deviceId"
         if let existing = UserDefaults.standard.string(forKey: key), !existing.isEmpty {
@@ -63,6 +67,7 @@ class NetworkManager: ObservableObject {
         startBroadcasting()
         startSyncing()
         startCleanupTimer()
+        restoreTargetIfNeeded()
     }
     
     func restartNetworking() {
@@ -200,6 +205,16 @@ class NetworkManager: ObservableObject {
                         self.discoveredDevices.append(currentDevice)
                     }
 
+                    // A receiver restart changes its dynamic data port. Keep the
+                    // connected snapshot in sync so syncing does not keep using
+                    // the stale port while announcements continue to arrive.
+                    if var connected = self.connectedDevice, connected.ip == ip {
+                        connected.name = announce.name
+                        connected.port = announce.port
+                        connected.type = announce.deviceType
+                        self.connectedDevice = connected
+                    }
+
                     // Auto-reconnect if it matches target
                     if let targetIp = UserDefaults.standard.string(forKey: "targetConnectedDeviceIP"),
                        targetIp == ip, self.connectedDevice == nil {
@@ -223,6 +238,50 @@ class NetworkManager: ObservableObject {
                     self.disconnect(clearTarget: false)
                 }
                 return isLost
+            }
+        }
+    }
+
+    private func restoreTargetIfNeeded() {
+        guard let target = UserDefaults.standard.string(forKey: "targetConnectedDeviceIP"),
+              !target.isEmpty else {
+            return
+        }
+
+        DispatchQueue.global().async { [weak self] in
+            for _ in 0..<15 {
+                guard let self = self,
+                      UserDefaults.standard.string(forKey: "targetConnectedDeviceIP") == target else {
+                    return
+                }
+
+                if let ack = self.queryControl(host: target, timeoutMs: 800, attempts: 1),
+                   ack.role == "receiver" {
+                    DispatchQueue.main.async {
+                        guard UserDefaults.standard.string(forKey: "targetConnectedDeviceIP") == target,
+                              self.connectedDevice == nil else {
+                            return
+                        }
+
+                        var device = DiscoveredDevice(
+                            ip: target,
+                            name: ack.name,
+                            port: ack.port,
+                            type: ack.deviceType,
+                            isManual: true
+                        )
+                        if let index = self.discoveredDevices.firstIndex(where: { $0.ip == target }) {
+                            device.lastSeen = Date()
+                            self.discoveredDevices[index] = device
+                        } else {
+                            self.discoveredDevices.append(device)
+                        }
+                        self.connectToDevice(device)
+                    }
+                    return
+                }
+
+                Thread.sleep(forTimeInterval: 1.0)
             }
         }
     }

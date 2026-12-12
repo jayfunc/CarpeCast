@@ -142,11 +142,19 @@ class MediaManager: ObservableObject {
         self.sourceBundleIdentifier = nil
     }
     
+    private var mediaRemoteScriptURL: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mediaremote-adapter.pl")
+    }
+
+    private var mediaRemoteFrameworkURL: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/MediaRemoteAdapter.framework")
+    }
+
     // MARK: - MediaRemote Fetch
     private func getMediaRemoteInfo(completion: @escaping (String?) -> Void) {
         DispatchQueue.global().async {
-            let perlScriptURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mediaremote-adapter.pl")
-            let frameworkURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/MediaRemoteAdapter.framework")
+            let perlScriptURL = self.mediaRemoteScriptURL
+            let frameworkURL = self.mediaRemoteFrameworkURL
             
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
@@ -258,17 +266,62 @@ class MediaManager: ObservableObject {
     
     // MARK: - Control Commands
     func sendCommand(_ cmd: String) {
-        if cmd == "PLAY" || cmd == "PAUSE" || cmd == "TOGGLE_PLAY" {
-            executeAppleScript(command: "playpause")
-        } else if cmd == "NEXT" {
-            executeAppleScript(command: "next track")
-        } else if cmd == "PREV" {
-            executeAppleScript(command: "previous track")
-        } else if cmd.starts(with: "SEEK:") {
+        if cmd.starts(with: "SEEK:") {
             let posMs = cmd.dropFirst("SEEK:".count)
-            if let ms = Double(posMs) {
-                let sec = ms / 1000.0
-                executeAppleScriptSeek(position: sec)
+            guard let ms = Double(posMs), ms >= 0 else { return }
+            sendMediaRemote(arguments: ["seek", String(Int64(ms * 1000))]) { [weak self] success in
+                if !success {
+                    self?.executeAppleScriptSeek(position: ms / 1000.0)
+                }
+            }
+            return
+        }
+
+        let commandId: Int?
+        switch cmd {
+        case "PLAY": commandId = 0
+        case "PAUSE": commandId = 1
+        case "TOGGLE_PLAY": commandId = 2
+        case "NEXT": commandId = 4
+        case "PREV": commandId = 5
+        default: commandId = nil
+        }
+
+        guard let id = commandId else { return }
+        sendMediaRemote(arguments: ["send", String(id)]) { [weak self] success in
+            guard !success, let self = self else { return }
+            switch cmd {
+            case "NEXT": self.executeAppleScript(command: "next track")
+            case "PREV": self.executeAppleScript(command: "previous track")
+            default: self.executeAppleScript(command: "playpause")
+            }
+        }
+    }
+
+    private func sendMediaRemote(arguments: [String], completion: @escaping (Bool) -> Void) {
+        let scriptURL = mediaRemoteScriptURL
+        let frameworkURL = mediaRemoteFrameworkURL
+        guard FileManager.default.fileExists(atPath: scriptURL.path),
+              FileManager.default.fileExists(atPath: frameworkURL.path) else {
+            completion(false)
+            return
+        }
+
+        DispatchQueue.global().async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+            process.arguments = [scriptURL.path, frameworkURL.path] + arguments
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+
+            do {
+                try process.run()
+                _ = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                completion(process.terminationStatus == 0)
+            } catch {
+                completion(false)
             }
         }
     }
