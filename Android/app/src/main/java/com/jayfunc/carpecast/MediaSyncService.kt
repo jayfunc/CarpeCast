@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -36,7 +37,10 @@ class MediaSyncService : NotificationListenerService() {
     private val TAG = "MediaSyncService"
 
     private lateinit var mediaSessionManager: MediaSessionManager
+    @Volatile
     private var activeControllers: List<MediaController> = emptyList()
+    @Volatile
+    private var activeController: MediaController? = null
 
     private var selectedPcIp: InetAddress? = null
     private val discoveredPcs = ConcurrentHashMap<String, InetAddress>()
@@ -79,7 +83,7 @@ class MediaSyncService : NotificationListenerService() {
             if (intent?.action == Intent.ACTION_SCREEN_ON) {
                 val mainHandler = Handler(Looper.getMainLooper())
                 repeat(3) { i ->
-                    mainHandler.postDelayed({ sendMediaState(activeControllers.firstOrNull()) }, i * 300L)
+                    mainHandler.postDelayed({ sendActiveMediaState() }, i * 300L)
                 }
             }
         }
@@ -160,7 +164,7 @@ class MediaSyncService : NotificationListenerService() {
             override fun onAvailable(network: Network) {
                 // Network came back (e.g. screen turned on) - immediately send state
                 Handler(Looper.getMainLooper()).post {
-                    sendMediaState(activeControllers.firstOrNull())
+                    sendActiveMediaState()
                 }
             }
         }
@@ -177,9 +181,19 @@ class MediaSyncService : NotificationListenerService() {
         // so Windows connection restores within milliseconds regardless of screen-off behaviour
         registerReceiver(screenReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_ON))
 
-        // Start as foreground service with a persistent notification
+        // Start as foreground service with a persistent notification.
+        // connectedDevice is not subject to the Android 15 dataSync 6-hour cap.
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(targetConnectedPcIp?.let { pcInfoMap[it]?.name }))
+        val notification = buildNotification(targetConnectedPcIp?.let { pcInfoMap[it]?.name })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
 
         startNetworkThreads()
     }
@@ -259,16 +273,43 @@ class MediaSyncService : NotificationListenerService() {
         activeControllers.forEach { controller ->
             controller.registerCallback(object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
-                    sendMediaState(controller)
+                    sendActiveMediaState()
                 }
 
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
-                    sendMediaState(controller)
+                    sendActiveMediaState()
                 }
             })
         }
 
-        sendMediaState(activeControllers.firstOrNull())
+        sendActiveMediaState()
+    }
+
+    private fun selectController(controllers: List<MediaController>): MediaController? {
+        val candidates = controllers.map { controller ->
+            val state = controller.playbackState
+            MediaSessionCandidate(
+                packageName = controller.packageName,
+                isPlaying = state?.state == PlaybackState.STATE_PLAYING,
+                lastPositionUpdateTime = state?.lastPositionUpdateTime ?: 0L,
+            )
+        }
+        val selected = selectActiveSession(candidates) ?: return null
+        return controllers.firstOrNull { it.packageName == selected.packageName }
+    }
+
+    private fun refreshActiveController(): MediaController? {
+        val previous = activeController
+        val selected = selectController(activeControllers)
+        activeController = selected
+        if (previous?.packageName != selected?.packageName) {
+            lastSentTrackKey = ""
+        }
+        return selected
+    }
+
+    private fun sendActiveMediaState() {
+        sendMediaState(refreshActiveController())
     }
 
     private fun sendMediaState(controller: MediaController?) {
@@ -449,7 +490,7 @@ class MediaSyncService : NotificationListenerService() {
 
                             if (selectedPcIp == packet.address) {
                                 Handler(Looper.getMainLooper()).post {
-                                    sendMediaState(activeControllers.firstOrNull())
+                                    sendActiveMediaState()
                                 }
                             }
                         }
@@ -539,7 +580,7 @@ class MediaSyncService : NotificationListenerService() {
                                 val pcName = ipStr?.let { pcInfoMap[it]?.name }
                                 Handler(Looper.getMainLooper()).post {
                                     updateForegroundNotification(pcName)
-                                    sendMediaState(activeControllers.firstOrNull())
+                                    sendActiveMediaState()
                                 }
                             }
                             Commands.DISCONNECT_REQUEST -> {
@@ -618,7 +659,7 @@ class MediaSyncService : NotificationListenerService() {
                 MediaStateRepository.updateSelectedPcIp(ipStr)
                 lastSentTrackKey = "" // Reset so art is included in the first packet to new receiver
                 updateForegroundNotification(pcInfoMap[ipStr]?.name)
-                sendMediaState(activeControllers.firstOrNull())
+                sendActiveMediaState()
             }
             return START_STICKY
         }
@@ -634,7 +675,7 @@ class MediaSyncService : NotificationListenerService() {
         }
 
         if (action != null && activeControllers.isNotEmpty()) {
-            val controller = activeControllers.firstOrNull()
+            val controller = refreshActiveController()
             when (action) {
                 "ACTION_PLAY_PAUSE" -> {
                     if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) {
@@ -659,7 +700,7 @@ class MediaSyncService : NotificationListenerService() {
 
     private fun handleCommand(command: ControlCommand) {
         Handler(Looper.getMainLooper()).post {
-            val controller = activeControllers.firstOrNull() ?: return@post
+            val controller = refreshActiveController() ?: return@post
             val transportControls = controller.transportControls
 
             when (command.name) {
