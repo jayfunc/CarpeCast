@@ -3,23 +3,45 @@ name: Protocol Conformance
 permissions:
   contents: read
 
+concurrency:
+  group: protocol-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ "main", "master" ]
     paths:
-      - 'shared/protocol/**'
-      - 'tools/protocol-conformance/**'
+      - 'shared/protocol/schema/**'
+      - 'shared/protocol/vectors/**'
+      - 'tools/protocol-conformance/*.py'
       - 'Windows/CarpeCast.Protocol/**'
       - 'Windows/CarpeCast.Protocol.Tests/**'
-      - 'Android/**'
+      - 'Android/app/src/main/java/com/jayfunc/carpecast/Protocol.kt'
+      - 'Android/app/src/main/java/com/jayfunc/carpecast/MediaSyncService.kt'
+      - 'Android/app/src/main/java/com/jayfunc/carpecast/MediaSessionSelection.kt'
+      - 'Android/app/src/main/AndroidManifest.xml'
+      - 'Android/app/src/test/**'
+      - 'Android/app/build.gradle.kts'
+      - 'Android/build.gradle.kts'
+      - 'Android/settings.gradle.kts'
+      - 'Android/gradle.properties'
       - '.github/workflows/protocol.yml'
   pull_request:
     paths:
-      - 'shared/protocol/**'
-      - 'tools/protocol-conformance/**'
+      - 'shared/protocol/schema/**'
+      - 'shared/protocol/vectors/**'
+      - 'tools/protocol-conformance/*.py'
       - 'Windows/CarpeCast.Protocol/**'
       - 'Windows/CarpeCast.Protocol.Tests/**'
-      - 'Android/**'
+      - 'Android/app/src/main/java/com/jayfunc/carpecast/Protocol.kt'
+      - 'Android/app/src/main/java/com/jayfunc/carpecast/MediaSyncService.kt'
+      - 'Android/app/src/main/java/com/jayfunc/carpecast/MediaSessionSelection.kt'
+      - 'Android/app/src/main/AndroidManifest.xml'
+      - 'Android/app/src/test/**'
+      - 'Android/app/build.gradle.kts'
+      - 'Android/build.gradle.kts'
+      - 'Android/settings.gradle.kts'
+      - 'Android/gradle.properties'
       - '.github/workflows/protocol.yml'
   workflow_dispatch:
 
@@ -84,6 +106,12 @@ jobs:
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+          if [ -d "$ANDROID_HOME/platforms/android-35" ] \
+            && [ -d "$ANDROID_HOME/build-tools/33.0.1" ]; then
+            echo "Android SDK packages already installed"
+            exit 0
+          fi
 
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
