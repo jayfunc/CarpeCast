@@ -1,92 +1,171 @@
 import SwiftUI
 import AppKit
 
+private enum SidebarDestination: Hashable {
+    case player
+    case devices
+}
+
+func colorScheme(for theme: String) -> ColorScheme? {
+    switch theme {
+    case "Light": return .light
+    case "Dark": return .dark
+    default: return nil
+    }
+}
+
+struct ContentView: View {
+    @AppStorage("language") private var language: String = "System"
+    @AppStorage("theme") private var theme: String = "System"
+    @State private var selection: SidebarDestination? = .player
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                Label(localized("Now Playing"), systemImage: "play.circle")
+                    .tag(SidebarDestination.player)
+                Label(localized("Devices"), systemImage: "desktopcomputer")
+                    .tag(SidebarDestination.devices)
+            }
+            .navigationSplitViewColumnWidth(min: 184, ideal: 200, max: 240)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                SettingsLink {
+                    Label(localized("Settings"), systemImage: "gearshape")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+            }
+        } detail: {
+            switch selection ?? .player {
+            case .player:
+                PlayerView()
+            case .devices:
+                DevicesView()
+            }
+        }
+        .frame(minWidth: 760, minHeight: 540)
+        .preferredColorScheme(colorScheme(for: theme))
+    }
+
+    private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
+}
+
 struct DevicesView: View {
-    @ObservedObject var networkManager = NetworkManager.shared
+    private var networkManager = NetworkManager.shared
     @AppStorage("language") private var language: String = "System"
     @State private var isAddingByIP = false
-    
+
     var body: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                Text(localized("Discovered Devices"))
-                    .font(.headline)
-                Spacer()
-                Button(localized("Add by IP")) {
-                    isAddingByIP = true
-                }
-            }
-            .padding(.bottom, 10)
-            
+        Group {
             if networkManager.discoveredDevices.isEmpty {
-                VStack(spacing: 20) {
-                    Spacer()
-                    ProgressView()
-                    Text(localized("Waiting for Windows client to connect..."))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(networkManager.discoveredDevices, id: \.ip) { device in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(device.name).fontWeight(.bold)
-                            Text("\(device.ip):\(device.port) - \(localized(device.type))")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        if networkManager.connectedDevice?.ip == device.ip {
-                            Text(localized("Connected")).foregroundColor(.green)
-                            Button(localized("Disconnect")) {
-                                networkManager.disconnect(clearTarget: true)
-                            }
-                        } else {
-                            Button(localized("Connect")) {
-                                networkManager.connectToDevice(device)
-                            }
-                        }
+                ContentUnavailableView {
+                    VStack(spacing: 14) {
+                        ProgressView()
+                        Text(localized("Waiting for Windows client to connect..."))
+                            .font(.headline)
                     }
-                    .padding(.vertical, 5)
+                } description: {
+                    Text(localized("Make sure CarpeCast is running on your PC and both devices are on the same network."))
+                } actions: {
+                    Button(localized("Add by IP")) { isAddingByIP = true }
+                        .buttonStyle(.borderedProminent)
                 }
-                .listStyle(PlainListStyle())
+            } else {
+                List(networkManager.discoveredDevices) { device in
+                    deviceRow(device)
+                }
+                .listStyle(.inset)
             }
-            
-            Spacer()
         }
-        .padding()
+        .navigationTitle(localized("Devices"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    isAddingByIP = true
+                } label: {
+                    Label(localized("Add by IP"), systemImage: "plus")
+                }
+            }
+        }
         .sheet(isPresented: $isAddingByIP) {
             AddDeviceByIPView { isAddingByIP = false }
         }
     }
-    
+
+    private func deviceRow(_ device: DiscoveredDevice) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: iconName(for: device.type))
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(device.name)
+                    .fontWeight(.semibold)
+                Text("\(device.ip):\(device.port) · \(localized(device.type))")
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 12)
+
+            if networkManager.connectedDevice?.ip == device.ip {
+                Label(localized("Connected"), systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                Button(localized("Disconnect")) {
+                    networkManager.disconnect(clearTarget: true)
+                }
+            } else {
+                Button(localized("Connect")) {
+                    networkManager.connectToDevice(device)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func iconName(for deviceType: String) -> String {
+        switch deviceType {
+        case "Phone": return "iphone"
+        case "Tablet": return "ipad"
+        default: return "desktopcomputer"
+        }
+    }
+
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
 }
 
 struct AddDeviceByIPView: View {
-    @ObservedObject var networkManager = NetworkManager.shared
+    private var networkManager = NetworkManager.shared
     @AppStorage("language") private var language: String = "System"
     let onClose: () -> Void
-    
+
     @State private var ip = ""
     @State private var isConnecting = false
     @State private var errorMessage: String? = nil
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(localized("Connect to PC by IP"))
                 .font(.headline)
             Text(localized("PC IP address"))
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
             TextField("192.168.1.100", text: $ip)
-                .textFieldStyle(RoundedBorderTextFieldStyle())
+                .textFieldStyle(.roundedBorder)
                 .disabled(isConnecting)
-            if let errorMessage = errorMessage {
+            if let errorMessage {
                 Text(localized(errorMessage))
                     .font(.caption)
-                    .foregroundColor(.red)
+                    .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if isConnecting {
@@ -94,7 +173,7 @@ struct AddDeviceByIPView: View {
                     ProgressView().controlSize(.small)
                     Text(localized("Connecting…"))
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 }
             }
             HStack {
@@ -111,22 +190,22 @@ struct AddDeviceByIPView: View {
             }
         }
         .padding(20)
-        .frame(width: 360)
+        .frame(width: 380)
     }
-    
+
     private func connect() {
         isConnecting = true
         errorMessage = nil
         networkManager.addDeviceByIP(ip) { error in
             isConnecting = false
-            if let error = error {
+            if let error {
                 errorMessage = error
             } else {
                 onClose()
             }
         }
     }
-    
+
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
 }
 
@@ -136,153 +215,150 @@ struct SettingsView: View {
     @AppStorage("senderDiscoveryPort") private var senderDiscoveryPort: Int = 5003
     @AppStorage("language") private var language: String = "System"
     @AppStorage("theme") private var theme: String = "System"
-    @State private var isShowingAllowedSources = false
 
     var body: some View {
-        if isShowingAllowedSources {
-            AllowedSourcesView {
-                isShowingAllowedSources = false
-            }
-        } else {
-            ScrollView {
-                VStack {
+        NavigationStack {
+            Form {
+                Section {
                     VStack(spacing: 10) {
                         Image(nsImage: NSImage(named: "AppIcon") ?? NSImage())
                             .resizable()
-                            .frame(width: 80, height: 80)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-
+                            .frame(width: 72, height: 72)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         Text("CarpeCast")
-                            .font(.title2)
+                            .font(.title3)
                             .fontWeight(.bold)
                         Text("v1.0.6 (\(BuildInfo.commitHash))")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(.top, 20)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .listRowBackground(Color.clear)
+                }
 
-                    Form {
-                    Section(header: Text(localized("General")).font(.headline)) {
-                        TextField(localized("Device Name"), text: $deviceName)
-                            .onChange(of: deviceName) { _ in restartNetworking() }
+                Section(localized("General")) {
+                    TextField(localized("Device Name"), text: $deviceName)
+                        .onChange(of: deviceName) { _, _ in restartNetworking() }
 
-                        Picker(localized("Language"), selection: $language) {
-                            Text(localized("System")).tag("System")
-                            Text("English").tag("en")
-                            Text("简体中文").tag("zh-Hans")
-                            Text("繁體中文").tag("zh-Hant")
-                            Text("日本語").tag("ja")
+                    Picker(localized("Language"), selection: $language) {
+                        Text(localized("System")).tag("System")
+                        Text("English").tag("en")
+                        Text("简体中文").tag("zh-Hans")
+                        Text("繁體中文").tag("zh-Hant")
+                        Text("日本語").tag("ja")
+                    }
+                    .pickerStyle(.menu)
+
+                    Picker(localized("Theme"), selection: $theme) {
+                        Text(localized("System")).tag("System")
+                        Text(localized("Light")).tag("Light")
+                        Text(localized("Dark")).tag("Dark")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section(localized("Playback Sources")) {
+                    NavigationLink {
+                        AllowedSourcesView()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(localized("Allowed Sources"))
+                            Text(localized("Choose which apps can sync playback."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .pickerStyle(MenuPickerStyle())
-                        
-                        Picker(localized("Theme"), selection: $theme) {
-                            Text(localized("System")).tag("System")
-                            Text(localized("Light")).tag("Light")
-                            Text(localized("Dark")).tag("Dark")
+                    }
+                }
+
+                Section {
+                    TextField(localized("Discovery Port"), value: $discoveryPort, formatter: NumberFormatter())
+                        .onChange(of: discoveryPort) { _, _ in restartNetworking() }
+                    TextField(localized("Sender Discovery Port"), value: $senderDiscoveryPort, formatter: NumberFormatter())
+                        .onChange(of: senderDiscoveryPort) { _, _ in restartNetworking() }
+                } header: {
+                    Text(localized("Network Ports"))
+                } footer: {
+                    Text(localized("Note: Port changes require network service restart."))
+                }
+
+                Section(localized("System Permissions")) {
+                    Text(localized("Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback."))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Section(localized("Troubleshooting")) {
+                    Button {
+                        if let logDir = FileLogger.shared.getLogDirectory() {
+                            NSWorkspace.shared.open(logDir)
                         }
-                        .pickerStyle(SegmentedPickerStyle())
-                    }
-                    .padding(.bottom, 15)
-
-                    Section(header: Text(localized("Playback Sources")).font(.headline)) {
-                        Button {
-                            isShowingAllowedSources = true
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(localized("Allowed Sources"))
-                                Text(localized("Choose which apps can sync playback."))
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(localized("Open Logs Folder"))
+                            Text(localized("View application log files for troubleshooting."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.bottom, 15)
+                    .buttonStyle(.plain)
 
-                    Section(header: Text(localized("Network Ports")).font(.headline)) {
-                        TextField(localized("Discovery Port"), value: $discoveryPort, formatter: NumberFormatter())
-                            .onChange(of: discoveryPort) { _ in restartNetworking() }
-                        TextField(localized("Sender Discovery Port"), value: $senderDiscoveryPort, formatter: NumberFormatter())
-                            .onChange(of: senderDiscoveryPort) { _ in restartNetworking() }
-
-                        Text(localized("Note: Port changes require network service restart."))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    Section(header: Text(localized("System Permissions")).font(.headline).padding(.top, 15)) {
-                        Text(localized("Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback."))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Section(header: Text(localized("Troubleshooting")).font(.headline).padding(.top, 15)) {
-                        Button(action: {
-                            if let logDir = FileLogger.shared.getLogDirectory() {
-                                NSWorkspace.shared.open(logDir)
-                            }
-                        }) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(localized("Open Logs Folder"))
-                                Text(localized("View application log files for troubleshooting."))
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
+                    Button {
+                        clearLogs()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(localized("Clear Logs"))
+                            Text(localized("Delete all stored log files."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(PlainButtonStyle())
-
-                        Button(action: {
-                            let logDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appendingPathComponent("CarpeCast/Logs")
-                            do {
-                                let files = try FileManager.default.contentsOfDirectory(at: logDir, includingPropertiesForKeys: nil)
-                                for file in files {
-                                    try FileManager.default.removeItem(at: file)
-                                }
-                            } catch {
-                                cLog("Failed to clear logs: \(error)")
-                            }
-                        }) {
-                            VStack(alignment: .leading) {
-                                Text(localized("Clear Logs"))
-                                    .font(.body)
-                                Text(localized("Delete all stored log files."))
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .padding(.top, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.bottom, 15)
+                    .buttonStyle(.plain)
+                }
 
-                    Section(header: Text(localized("Recommended")).font(.headline).padding(.top, 15)) {
-                        Link(localized("Download CarpeCast for Windows"), destination: URL(string: "https://github.com/jayfunc/CarpeCast")!)
-                        Link(localized("Download BetterLyrics"), destination: URL(string: "https://github.com/jayfunc/BetterLyrics")!)
-                    }
+                Section(localized("Recommended")) {
+                    Link(localized("Download CarpeCast for Windows"), destination: URL(string: "https://github.com/jayfunc/CarpeCast")!)
+                    Link(localized("Download BetterLyrics"), destination: URL(string: "https://github.com/jayfunc/BetterLyrics")!)
+                }
 
+                Section {
                     HStack {
                         Spacer()
                         Button(localized("Restart Network Service")) {
                             restartNetworking()
                         }
                     }
-                    .padding(.top, 20)
                 }
-                .padding(30)
-                .padding(.leading, 16)
-                .padding(.trailing, 16)
-                .frame(maxWidth: 500, alignment: .top)
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity)
             }
+            .formStyle(.grouped)
+            .navigationTitle(localized("Settings"))
         }
+        .frame(width: 520)
+        .preferredColorScheme(colorScheme(for: theme))
     }
-    }
-    
+
     private func restartNetworking() {
         NetworkManager.shared.restartNetworking()
     }
-    
+
+    private func clearLogs() {
+        let logDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("CarpeCast/Logs")
+        do {
+            let files = try FileManager.default.contentsOfDirectory(at: logDir, includingPropertiesForKeys: nil)
+            for file in files {
+                try FileManager.default.removeItem(at: file)
+            }
+        } catch {
+            cLog("Failed to clear logs: \(error)")
+        }
+    }
+
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
 }
 
@@ -294,7 +370,6 @@ private struct SourceApplication: Identifiable, Hashable {
 }
 
 struct AllowedSourcesView: View {
-    let onBack: () -> Void
     @AppStorage("allowAllSources") private var allowAllSources = true
     @AppStorage("language") private var language: String = "System"
     @State private var applications: [SourceApplication] = []
@@ -310,43 +385,41 @@ struct AllowedSourcesView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Button(action: onBack) {
-                    Label(localized("Back"), systemImage: "chevron.left")
+        List {
+            Section {
+                Toggle(localized("Allow All Sources"), isOn: Binding(
+                    get: { allowAllSources },
+                    set: updateAllowAllSources
+                ))
+            } footer: {
+                Text(localized("When disabled, only selected apps can sync playback."))
+            }
+
+            Section {
+                if filteredApplications.isEmpty && !searchText.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                } else {
+                    ForEach(filteredApplications) { application in
+                        Toggle(application.name, isOn: Binding(
+                            get: { allowAllSources || selectedSources.contains(application.bundleIdentifier) },
+                            set: { isSelected in
+                                updateSource(application.bundleIdentifier, isSelected: isSelected)
+                            }
+                        ))
+                        .toggleStyle(.checkbox)
+                    }
                 }
-                .buttonStyle(PlainButtonStyle())
-
-                Text(localized("Allowed Sources"))
-                    .font(.title2)
-                    .fontWeight(.semibold)
-
-                Spacer()
-
+            }
+        }
+        .listStyle(.inset)
+        .searchable(text: $searchText, prompt: Text(localized("Search applications")))
+        .navigationTitle(localized("Allowed Sources"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Button(localized("Clear Selection"), action: clearSelection)
                     .disabled(allowAllSources || selectedSources.isEmpty)
             }
-
-            Toggle(localized("Allow All Sources"), isOn: Binding(
-                get: { allowAllSources },
-                set: updateAllowAllSources
-            ))
-            Text(localized("When disabled, only selected apps can sync playback."))
-                .font(.caption)
-                .foregroundColor(.secondary)
-
-            TextField(localized("Search applications"), text: $searchText)
-
-            List(filteredApplications) { application in
-                Toggle(application.name, isOn: Binding(
-                    get: { allowAllSources || selectedSources.contains(application.bundleIdentifier) },
-                    set: { isSelected in
-                        updateSource(application.bundleIdentifier, isSelected: isSelected)
-                    }
-                ))
-            }
         }
-        .padding(24)
         .onAppear {
             applications = installedApplications()
         }
@@ -420,263 +493,109 @@ struct AllowedSourcesView: View {
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
 }
 
-struct ContentView: View {
+@main
+struct CarpeCastApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @AppStorage("language") private var language: String = "System"
-    @AppStorage("theme") private var theme: String = "System"
-    @State private var selectedTab = 0
-    
-    var body: some View {
-        TabView(selection: $selectedTab) {
-            PlayerView()
-                .tabItem { Text(localized("Now Playing")) }
-                .tag(0)
-            DevicesView()
-                .tabItem { Text(localized("Devices")) }
-                .tag(1)
-            SettingsView()
-                .tabItem { Text(localized("Settings")) }
-                .tag(2)
-        }
-        .frame(minWidth: 400, minHeight: 500)
-        .preferredColorScheme(theme == "Light" ? .light : (theme == "Dark" ? .dark : nil))
+
+    init() {
+        // Services must start at launch, not when the first view that reads them appears.
+        _ = NetworkManager.shared
+        _ = MediaManager.shared
     }
-    
+
+    var body: some Scene {
+        WindowGroup(id: "main") {
+            ContentView()
+        }
+        .defaultSize(width: 980, height: 640)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                SettingsLink { Text(getLocalizedString("Settings…", language: language)) }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
+        }
+
+        Settings {
+            SettingsView()
+        }
+
+        MenuBarExtra {
+            MenuBarContent()
+        } label: {
+            Image(nsImage: menuBarIcon)
+                .renderingMode(.template)
+        }
+        .menuBarExtraStyle(.menu)
+    }
+
+    private var menuBarIcon: NSImage {
+        guard let image = NSImage(named: "MenuBarIcon") else {
+            return NSImage(systemSymbolName: "play.circle", accessibilityDescription: "CarpeCast") ?? NSImage()
+        }
+        image.isTemplate = true
+        return image
+    }
+}
+
+private struct MenuBarContent: View {
+    @AppStorage("language") private var language: String = "System"
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(localized("Show CarpeCast")) {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "main")
+        }
+
+        SettingsLink { Text(localized("Settings…")) }
+
+        Divider()
+
+        Button(localized("Quit")) {
+            NSApplication.shared.terminate(nil)
+        }
+        .keyboardShortcut("q")
+    }
+
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
 }
 
-func getLocalizedString(_ key: String, language: String) -> String {
-    let lang = language == "System" ? Locale.current.languageCode ?? "en" : language
-    if lang.starts(with: "zh-Hant") || lang == "zh-HK" || lang == "zh-TW" {
-        switch key {
-        case "Now Playing": return "播放控制"
-        case "Devices": return "設備狀態"
-        case "Settings": return "設定"
-        case "General": return "一般"
-        case "Playback Sources": return "播放來源"
-        case "Allowed Sources": return "允許的播放來源"
-        case "Choose which apps can sync playback.": return "選擇可同步播放狀態的應用程式。"
-        case "Allow All Sources": return "允許所有播放來源"
-        case "When disabled, only selected apps can sync playback.": return "關閉後，只有已選擇的應用程式可以同步播放狀態。"
-        case "Applications": return "應用程式"
-        case "Search applications": return "搜尋應用程式"
-        case "Clear Selection": return "清除選取"
-        case "Back": return "返回"
-        case "Theme": return "主題"
-        case "Device Name": return "設備名稱"
-        case "Language": return "語言"
-        case "Network Ports": return "網路通訊埠"
-        case "Discovery Port": return "發現通訊埠"
-        case "Sender Discovery Port": return "發送端發現通訊埠"
-        case "Note: Port changes require network service restart.": return "注意：修改通訊埠後需要重啟網路服務以生效。"
-        case "Restart Network Service": return "重啟網路服務"
-        case "Discovered Devices": return "已發現設備"
-        case "Connected": return "已連接"
-        case "Connect": return "連接"
-        case "Disconnect": return "斷開"
-        case "Waiting for Windows client to connect...": return "正在等待 Windows 端連接..."
-        case "Add by IP": return "手動新增電腦"
-        case "Connect to PC by IP": return "透過 IP 連線電腦"
-        case "PC IP address": return "電腦 IP 位址"
-        case "Connecting…": return "正在連線…"
-        case "Enter a valid IP address.": return "請輸入有效的 IP 位址。"
-        case "Couldn't reach that PC. Check the IP and that CarpeCast is running on it.": return "無法連線到該電腦，請檢查 IP 位址以及電腦端是否已執行 CarpeCast。"
-        case "That device isn't a CarpeCast receiver.": return "該裝置不是 CarpeCast 接收端。"
-        case "System Permissions": return "系統權限"
-        case "Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback.": return "請在「系統設定 -> 隱私權與安全性 -> 自動化」中授予權限，以允許 CarpeCast 控制播放。"
-        case "Troubleshooting": return "疑難排解"
-        case "Open Logs Folder": return "開啟記錄資料夾"
-        case "View application log files for troubleshooting.": return "檢視應用程式記錄檔以排查問題。"
-        case "Clear Logs": return "清除記錄"
-        case "Delete all stored log files.": return "刪除所有已儲存的記錄檔。"
-        case "Recommended": return "推薦"
-        case "Download CarpeCast for Windows": return "下載 Windows 版 CarpeCast"
-        case "Download BetterLyrics": return "下載 BetterLyrics"
-        case "Desktop": return "桌面裝置"
-        case "Phone": return "手機"
-        case "Tablet": return "平板電腦"
-        case "Light": return "淺色"
-        case "Dark": return "深色"
-        case "System": return "跟隨系統"
-        default: return key
-        }
-    } else if lang.starts(with: "zh") {
-        switch key {
-        case "Now Playing": return "播放控制"
-        case "Devices": return "设备状态"
-        case "Settings": return "设置"
-        case "General": return "通用"
-        case "Playback Sources": return "播放源"
-        case "Allowed Sources": return "允许的播放源"
-        case "Choose which apps can sync playback.": return "选择可同步播放状态的应用。"
-        case "Allow All Sources": return "允许所有播放源"
-        case "When disabled, only selected apps can sync playback.": return "关闭后，只有选中的应用可以同步播放状态。"
-        case "Applications": return "应用"
-        case "Search applications": return "搜索应用"
-        case "Clear Selection": return "清除选择"
-        case "Back": return "返回"
-        case "Theme": return "主题"
-        case "Device Name": return "设备名称"
-        case "Language": return "语言"
-        case "Network Ports": return "网络端口"
-        case "Discovery Port": return "发现端口"
-        case "Sender Discovery Port": return "发送端发现端口"
-        case "Note: Port changes require network service restart.": return "注意：修改端口后需要重启网络服务以生效。"
-        case "Restart Network Service": return "重启网络服务"
-        case "Discovered Devices": return "已发现设备"
-        case "Connected": return "已连接"
-        case "Connect": return "连接"
-        case "Disconnect": return "断开"
-        case "Waiting for Windows client to connect...": return "正在等待 Windows 端连接..."
-        case "Add by IP": return "手动添加电脑"
-        case "Connect to PC by IP": return "通过 IP 连接电脑"
-        case "PC IP address": return "电脑 IP 地址"
-        case "Connecting…": return "正在连接…"
-        case "Enter a valid IP address.": return "请输入有效的 IP 地址。"
-        case "Couldn't reach that PC. Check the IP and that CarpeCast is running on it.": return "无法连接该电脑，请检查 IP 地址以及电脑端是否已运行 CarpeCast。"
-        case "That device isn't a CarpeCast receiver.": return "该设备不是 CarpeCast 接收端。"
-        case "System Permissions": return "系统权限"
-        case "Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback.": return "请在“系统设置 -> 隐私与安全性 -> 自动化”中授予权限，以允许 CarpeCast 控制媒体播放。"
-        case "Troubleshooting": return "疑难解答"
-        case "Open Logs Folder": return "打开日志文件夹"
-        case "View application log files for troubleshooting.": return "查看应用程序日志文件以排查问题。"
-        case "Clear Logs": return "清空日志"
-        case "Delete all stored log files.": return "删除所有已保存的日志文件。"
-        case "Recommended": return "推荐板块"
-        case "Download CarpeCast for Windows": return "下载 Windows 版 CarpeCast"
-        case "Download BetterLyrics": return "下载 BetterLyrics"
-        case "Desktop": return "桌面设备"
-        case "Phone": return "手机"
-        case "Tablet": return "平板电脑"
-        case "Light": return "浅色"
-        case "Dark": return "深色"
-        case "System": return "跟随系统"
-        default: return key
-        }
-    } else if lang.starts(with: "ja") {
-        switch key {
-        case "Now Playing": return "再生コントロール"
-        case "Devices": return "デバイスの状態"
-        case "Settings": return "設定"
-        case "General": return "一般"
-        case "Playback Sources": return "再生ソース"
-        case "Allowed Sources": return "許可された再生ソース"
-        case "Choose which apps can sync playback.": return "再生状態を同期するアプリを選択します。"
-        case "Allow All Sources": return "すべての再生ソースを許可"
-        case "When disabled, only selected apps can sync playback.": return "無効にすると、選択したアプリだけが再生状態を同期できます。"
-        case "Applications": return "アプリケーション"
-        case "Search applications": return "アプリを検索"
-        case "Clear Selection": return "選択を解除"
-        case "Back": return "戻る"
-        case "Theme": return "テーマ"
-        case "Device Name": return "デバイス名"
-        case "Language": return "言語"
-        case "Network Ports": return "ネットワークポート"
-        case "Discovery Port": return "検出ポート"
-        case "Sender Discovery Port": return "送信側検出ポート"
-        case "Note: Port changes require network service restart.": return "注意：ポートを変更した後は、ネットワークサービスを再起動してください。"
-        case "Restart Network Service": return "ネットワークサービスを再起動"
-        case "Discovered Devices": return "検出されたデバイス"
-        case "Connected": return "接続済み"
-        case "Connect": return "接続"
-        case "Disconnect": return "切断"
-        case "Waiting for Windows client to connect...": return "Windowsクライアントの接続を待機中..."
-        case "Add by IP": return "PC を手動で追加"
-        case "Connect to PC by IP": return "IP アドレスで PC に接続"
-        case "PC IP address": return "PC の IP アドレス"
-        case "Connecting…": return "接続中…"
-        case "Enter a valid IP address.": return "有効な IP アドレスを入力してください。"
-        case "Couldn't reach that PC. Check the IP and that CarpeCast is running on it.": return "PC に接続できません。IP アドレスと、PC 側で CarpeCast が実行中か確認してください。"
-        case "That device isn't a CarpeCast receiver.": return "このデバイスは CarpeCast の受信側ではありません。"
-        case "System Permissions": return "システム権限"
-        case "Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback.": return "CarpeCastによる再生制御を許可するには、「システム設定 -> プライバシーとセキュリティ -> オートメーション」で権限を付与してください。"
-        case "Troubleshooting": return "トラブルシューティング"
-        case "Open Logs Folder": return "ログフォルダーを開く"
-        case "View application log files for troubleshooting.": return "トラブルシューティングのためにアプリケーションのログファイルを表示します。"
-        case "Clear Logs": return "ログをクリア"
-        case "Delete all stored log files.": return "保存されているすべてのログファイルを削除します。"
-        case "Recommended": return "おすすめ"
-        case "Download CarpeCast for Windows": return "Windows版CarpeCastをダウンロード"
-        case "Download BetterLyrics": return "BetterLyricsをダウンロード"
-        case "Desktop": return "デスクトップ"
-        case "Phone": return "スマートフォン"
-        case "Tablet": return "タブレット"
-        case "Light": return "ライト"
-        case "Dark": return "ダーク"
-        case "System": return "システム"
-        default: return key
-        }
-    }
-    return key
-}
-
-@main
-struct CarpeCastApp: App {
-    @StateObject var networkManager = NetworkManager.shared
-    @StateObject var mediaManager = MediaManager.shared
-    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
-    }
-}
-
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    var statusItem: NSStatusItem!
     weak var mainWindow: NSWindow?
-    
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = statusItem.button {
-            if let menuBarIcon = NSImage(named: "MenuBarIcon") {
-                menuBarIcon.isTemplate = true
-                menuBarIcon.size = NSSize(width: 18, height: 18)
-                button.image = menuBarIcon
-            } else {
-                button.image = NSImage(systemSymbolName: "play.circle", accessibilityDescription: "CarpeCast")
-                button.image?.isTemplate = true
-            }
-        }
-        
-        let menu = NSMenu()
-        let showItem = NSMenuItem(title: "CarpeCast", action: #selector(showWindow), keyEquivalent: "")
-        showItem.target = self
-        menu.addItem(showItem)
-        menu.addItem(NSMenuItem.separator())
-        let quitItem = NSMenuItem(title: "Quit", action: #selector(quitApp), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
-        statusItem.menu = menu
-        
         DispatchQueue.main.async {
-            if let window = NSApp.windows.first(where: { $0.className.contains("AppKitWindow") }) {
-                self.mainWindow = window
+            for window in NSApp.windows where window.canBecomeMain {
                 window.delegate = self
+                if self.mainWindow == nil {
+                    self.mainWindow = window
+                }
             }
         }
     }
-    
+
     @objc func showWindow() {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         mainWindow?.makeKeyAndOrderFront(nil)
     }
-    
-    @objc func quitApp() {
-        NSApplication.shared.terminate(nil)
-    }
-    
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         sender.orderOut(nil)
         NSApp.setActivationPolicy(.accessory)
         return false
     }
-    
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
             showWindow()
         }
         return true
+    }
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
+        true
     }
 }
