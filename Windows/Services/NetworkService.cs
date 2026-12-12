@@ -20,6 +20,7 @@ public class NetworkService : INetworkService
     private UdpClient? _dataClient;
     private UdpClient? _discoveryClient;
     private UdpClient? _controlClient;
+    private TaskCompletionSource<bool>? _dataReady;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DeviceModel> _senderCache = new();
     private readonly AlbumArtAssembler _albumArtAssembler = new();
 
@@ -40,6 +41,8 @@ public class NetworkService : INetworkService
         _logger.LogInformation("NetworkService is starting to listen...");
         StopListening();
         _cts = new CancellationTokenSource();
+        _dataReady = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
 
         StartBroadcastTask(_cts.Token);
         StartDataListenerTask(_cts.Token);
@@ -53,6 +56,8 @@ public class NetworkService : INetworkService
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
+        _dataReady?.TrySetResult(false);
+        _dataReady = null;
 
         _dataClient?.Close();
         _dataClient?.Dispose();
@@ -183,6 +188,7 @@ public class NetworkService : INetworkService
         {
             _dataClient = new UdpClient(0);
             _dataPort = ((IPEndPoint)_dataClient.Client.LocalEndPoint!).Port;
+            _dataReady?.TrySetResult(true);
             while (!token.IsCancellationRequested)
             {
                 try
@@ -375,6 +381,12 @@ public class NetworkService : INetworkService
 
     public async Task SendCommandToEndpointAsync(string command, IPEndPoint endpoint)
     {
+        var ready = _dataReady;
+        if (ready != null)
+        {
+            await Task.WhenAny(ready.Task, Task.Delay(2000));
+        }
+
         if (_dataClient != null)
         {
             try

@@ -17,10 +17,13 @@ public sealed partial class MainWindow : Window
         ViewModel = App.Current.Services.GetRequiredService<MainViewModel>();
         
         // Force early instantiation so they subscribe to NetworkService events immediately
-        App.Current.Services.GetRequiredService<PlayerViewModel>();
+        var playerViewModel = App.Current.Services.GetRequiredService<PlayerViewModel>();
         App.Current.Services.GetRequiredService<DevicesViewModel>();
 
         this.InitializeComponent();
+
+        // Start listening even when the startup task keeps the window hidden.
+        playerViewModel.StartNetworking();
 
         this.AppWindow.Closing += AppWindow_Closing;
 

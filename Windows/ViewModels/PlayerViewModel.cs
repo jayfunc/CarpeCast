@@ -109,6 +109,8 @@ public partial class PlayerViewModel : ObservableObject
 
     private bool _isNetworkingStarted;
 
+    public bool IsUserSeeking { get; set; }
+
     public void StartNetworking()
     {
         if (_isNetworkingStarted) return;
@@ -116,6 +118,7 @@ public partial class PlayerViewModel : ObservableObject
         
         _networkService.StartListening();
         _smtcService.Initialize();
+        _ = DevicesVM.RestorePersistedTargetAsync();
     }
 
     private void NetworkService_MediaStateReceived(object? sender, MediaStateReceivedEventArgs e)
@@ -219,6 +222,8 @@ public partial class PlayerViewModel : ObservableObject
 
     private void UiTimer_Tick(object? sender, object e)
     {
+        if (IsUserSeeking) return;
+
         bool hasMedia = !string.IsNullOrWhiteSpace(Media.Title) && Media.Title != "Unknown";
         if (hasMedia && Media.IsPlaying && Media.Duration > 0)
         {

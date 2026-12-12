@@ -134,6 +134,63 @@ public partial class DevicesViewModel : ObservableObject
         }
     }
 
+    private bool _isRestoringTarget;
+
+    public async Task RestorePersistedTargetAsync()
+    {
+        var target = TargetConnectedDeviceIP;
+        if (string.IsNullOrEmpty(target) || _isRestoringTarget)
+        {
+            return;
+        }
+        if (!System.Net.IPAddress.TryParse(target, out var targetAddress))
+        {
+            return;
+        }
+
+        _isRestoringTarget = true;
+        try
+        {
+            for (var attempt = 0; attempt < 12; attempt++)
+            {
+                if (ActiveDevice != null || TargetConnectedDeviceIP != target)
+                {
+                    return;
+                }
+
+                var ack = await _networkService.QueryControlAsync(
+                    target,
+                    timeoutMs: 800,
+                    attempts: 1);
+                if (ack is { Role: "sender" })
+                {
+                    await _networkService.SendCommandToEndpointAsync(
+                        ControlCommandCodec.BuildConnectRequest(),
+                        new System.Net.IPEndPoint(targetAddress, ack.Port));
+
+                    _dispatcherQueue.TryEnqueue(() =>
+                    {
+                        var existing = Devices.FirstOrDefault(d => d.IPAddress == target);
+                        if (existing != null)
+                        {
+                            existing.CommandPort = ack.Port;
+                            existing.DeviceName = ack.Name;
+                            existing.DeviceType = ack.DeviceType;
+                            existing.OsVersion = ack.OsVersion;
+                        }
+                    });
+                    return;
+                }
+
+                await Task.Delay(1000);
+            }
+        }
+        finally
+        {
+            _isRestoringTarget = false;
+        }
+    }
+
     public async Task<string?> AddDeviceByIpAsync(string host)
     {
         host = host.Trim();
