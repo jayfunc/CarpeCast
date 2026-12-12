@@ -12,12 +12,14 @@ on:
     branches: [ "main", "master" ]
     paths:
       - 'Mac/**'
+      - 'Windows/Assets/CarpeCast-logo.png'
       - 'shared/protocol/schema/**'
       - 'shared/protocol/vectors/**'
       - '.github/workflows/macos.yml'
   pull_request:
     paths:
       - 'Mac/**'
+      - 'Windows/Assets/CarpeCast-logo.png'
       - 'shared/protocol/schema/**'
       - 'shared/protocol/vectors/**'
       - '.github/workflows/macos.yml'
