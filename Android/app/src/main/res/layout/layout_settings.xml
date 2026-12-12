@@ -236,7 +236,7 @@
             android:id="@+id/cardDiscoveryPort"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_setting_middle"
+            android:background="@drawable/bg_setting_bottom"
             android:clickable="true"
             android:focusable="true"
             android:orientation="horizontal"
@@ -273,59 +273,6 @@
 
             <TextView
                 android:id="@+id/textDiscoveryPortValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
-        </LinearLayout>
-
-        <!-- 2dp gap -->
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="2dp" />
-
-        <!-- Command Port -->
-        <LinearLayout
-            android:id="@+id/cardCommandPort"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_setting_bottom"
-            android:clickable="true"
-            android:focusable="true"
-            android:orientation="horizontal"
-            android:padding="20dp"
-            android:gravity="center_vertical">
-
-            <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:src="@drawable/ic_settings"
-                app:tint="?attr/colorPrimary" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/settings_command_port"
-                    android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/settings_command_port_desc"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                    android:textColor="?android:attr/textColorSecondary" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/textCommandPortValue"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textAppearance="?attr/textAppearanceLabelLarge"

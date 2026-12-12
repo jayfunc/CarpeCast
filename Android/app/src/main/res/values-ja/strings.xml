@@ -52,8 +52,8 @@
 
     <string name="settings_sender_discovery_port">送信側検出ポート</string>
     <string name="settings_sender_discovery_port_desc">受信側に自身をブロードキャストするためのポートです。</string>
-    <string name="settings_command_port">コマンドポート</string>
-    <string name="settings_command_port_desc">PCからの再生/一時停止コマンドを受信するために使用します。デフォルト: 5002</string>
+    <string name="settings_restart_required">再起動が必要です</string>
+    <string name="settings_restart_required_desc">ポートの変更は CarpeCast の再起動後に反映されます。</string>
     <string name="settings_allowed_sources">許可されたソース</string>
     <string name="settings_allowed_sources_desc">同期するアプリを選択します</string>
     <string name="dialog_allowed_sources_title">許可されたソースを選択</string>

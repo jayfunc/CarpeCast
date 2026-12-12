@@ -52,8 +52,8 @@
 
     <string name="settings_sender_discovery_port">Sender Discovery Port</string>
     <string name="settings_sender_discovery_port_desc">Port for broadcasting self to receivers.</string>
-    <string name="settings_command_port">Command Port</string>
-    <string name="settings_command_port_desc">Used to receive play/pause commands from PC. Default: 5002</string>
+    <string name="settings_restart_required">Restart required</string>
+    <string name="settings_restart_required_desc">Port changes take effect after you restart CarpeCast.</string>
     <string name="settings_allowed_sources">Allowed Sources</string>
     <string name="settings_allowed_sources_desc">Select which apps to sync</string>
     <string name="dialog_allowed_sources_title">Select Allowed Sources</string>

@@ -831,6 +831,14 @@ fun SettingsScreen(onNavigateToSources: () -> Unit) {
     }
     var discoveryPort by remember { mutableIntStateOf(prefs.getInt("discovery_port", 5001)) }
     var senderDiscoveryPort by remember { mutableIntStateOf(prefs.getInt("sender_discovery_port", 5003)) }
+    val activeDiscoveryPort = remember {
+        prefs.getInt("active_discovery_port", prefs.getInt("discovery_port", 5001))
+    }
+    val activeSenderDiscoveryPort = remember {
+        prefs.getInt("active_sender_discovery_port", prefs.getInt("sender_discovery_port", 5003))
+    }
+    val restartRequired = discoveryPort != activeDiscoveryPort ||
+        senderDiscoveryPort != activeSenderDiscoveryPort
 
     var currentTheme by remember {
         mutableIntStateOf(
@@ -1058,6 +1066,39 @@ fun SettingsScreen(onNavigateToSources: () -> Unit) {
         }
 
         SettingsGroup(title = stringResource(R.string.settings_network)) {
+            if (restartRequired) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = stringResource(R.string.settings_restart_required),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_restart_required_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                    }
+                }
+            }
+
             val uiModeManager =
                 context.getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager
             val isTv =

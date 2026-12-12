@@ -52,8 +52,8 @@
 
     <string name="settings_sender_discovery_port">發送端發現連接埠</string>
     <string name="settings_sender_discovery_port_desc">用於廣播自身以被接收端發現的連接埠。</string>
-    <string name="settings_command_port">命令接收連接埠</string>
-    <string name="settings_command_port_desc">用於接收來自電腦的播放/暫停等指令。預設: 5002</string>
+    <string name="settings_restart_required">需要重新啟動</string>
+    <string name="settings_restart_required_desc">連接埠修改將在重新啟動 CarpeCast 後生效。</string>
     <string name="settings_allowed_sources">允許的播放源</string>
     <string name="settings_allowed_sources_desc">選擇要同步播放狀態的應用程式</string>
     <string name="dialog_allowed_sources_title">選擇允許的播放源</string>

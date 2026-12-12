@@ -43,6 +43,7 @@ class MediaSyncService : NotificationListenerService() {
     private var activeControllers: List<MediaController> = emptyList()
     @Volatile
     private var activeController: MediaController? = null
+    private val controllerCallbacks = mutableMapOf<MediaController, MediaController.Callback>()
 
     @Volatile
     private var selectedPcIp: InetAddress? = null
@@ -133,6 +134,10 @@ class MediaSyncService : NotificationListenerService() {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
         discoveryPort = prefs.getInt("discovery_port", 5001)
         senderDiscoveryPort = prefs.getInt("sender_discovery_port", 5003)
+        prefs.edit()
+            .putInt("active_discovery_port", discoveryPort)
+            .putInt("active_sender_discovery_port", senderDiscoveryPort)
+            .apply()
         // commandPort is dynamically allocated now, no need to read it from prefs
         
         targetConnectedPcIp = prefs.getString("targetConnectedPcIp", null)
@@ -264,7 +269,7 @@ class MediaSyncService : NotificationListenerService() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(contentText)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setSilent(true)
@@ -333,8 +338,13 @@ class MediaSyncService : NotificationListenerService() {
             it.packageName != packageName && (allowAll || allowedSet.contains(it.packageName))
         } ?: emptyList()
 
+        controllerCallbacks.forEach { (controller, callback) ->
+            controller.unregisterCallback(callback)
+        }
+        controllerCallbacks.clear()
+
         activeControllers.forEach { controller ->
-            controller.registerCallback(object : MediaController.Callback() {
+            val callback = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
                     sendActiveMediaState()
                 }
@@ -342,7 +352,9 @@ class MediaSyncService : NotificationListenerService() {
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
                     sendActiveMediaState()
                 }
-            })
+            }
+            controller.registerCallback(callback)
+            controllerCallbacks[controller] = callback
         }
 
         sendActiveMediaState()
@@ -530,18 +542,6 @@ class MediaSyncService : NotificationListenerService() {
         }.start()
     }
 
-    private fun sendBackCommand(command: String) {
-        val ip = selectedPcIp ?: return
-        Thread {
-            try {
-                val data = command.toByteArray()
-                val packet = DatagramPacket(data, data.size, ip, 5002)
-                dataSocket?.send(packet)
-            } catch (e: Exception) {
-            }
-        }.start()
-    }
-
     private fun startControlListener() {
         Thread {
             try {
@@ -564,7 +564,7 @@ class MediaSyncService : NotificationListenerService() {
                             deviceType = currentDeviceType(),
                             osVersion = "Android ${Build.VERSION.RELEASE}",
                             port = commandPort,
-                            caps = listOf("playbackSpeed", "chunkedArt"),
+                            caps = listOf("playbackSpeed", "chunkedArt", "seek"),
                         )
                         val data = ack.toByteArray()
                         socket.send(
