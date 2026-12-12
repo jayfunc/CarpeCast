@@ -1,7 +1,7 @@
 English | [简体中文](README.zh-CN.md)
 
 <p align="center">
-  <img src="Windows/Assets/StoreLogo.scale-200.png" alt="CarpeCast logo" width="128">
+  <img src="Windows/Assets/CarpeCast-logo.png" alt="CarpeCast logo" width="128">
 </p>
 
 <h1 align="center">CarpeCast 拾音</h1>
@@ -27,12 +27,14 @@ CarpeCast is a local-network application suite that syncs media playback from an
 - Windows app minimizes to the system tray to run quietly in the background
 - Lets Android users choose which media applications may be synced
 - Provides device name, port, theme, and language settings on both platforms
+- Connects by IP (UDP 5004 handshake) when broadcast discovery is blocked
 
 ## How It Works
 
 1. The Windows receiver broadcasts its details over UDP every two seconds.
 2. After discovering a receiver, the Android or macOS sender reads media sessions and sends playback state to it.
 3. Windows displays the state and sends user playback commands back to the sender over UDP.
+4. If broadcast discovery is blocked, either app can connect by IP; a UDP 5004 `HELLO`/`HELLO_ACK` handshake returns the peer's role, stable device ID, and dynamic port.
 
 All traffic stays on the local network; no cloud service is required.
 
@@ -44,7 +46,7 @@ All traffic stays on the local network; no cloud service is required.
 4. Follow the prompt to grant CarpeCast **Notification access** in Android system settings.
 5. Select the discovered PC in the Android app's **Devices** page. Start playing media to see and control it from Windows.
 
-If the devices are not discovered, make sure their discovery ports match and that Windows Firewall allows CarpeCast to use private networks.
+If the PC is not discovered (for example, the Wi-Fi or VLAN blocks broadcasts), open **Devices → Add by IP** on Android and enter the PC's address. The Windows app offers the same option for a sender. If discovery still fails, make sure the discovery ports match and that Windows Firewall allows CarpeCast inbound UDP 5001, 5003, and 5004 on private networks.
 
 ## Default Ports
 
@@ -54,6 +56,7 @@ If the devices are not discovered, make sure their discovery ports match and tha
 | Sender presence | UDP 5003 | Senders broadcast their command port; Windows listens |
 | Media state | Dynamic | Sent to the receiver data port announced by Windows |
 | Playback commands | Dynamic | Sent to the sender command port announced by the sender |
+| Manual connection | UDP 5004 | `HELLO`/`HELLO_ACK` handshake used by Add by IP and device identity |
 
 Windows, Android, and macOS can change both discovery ports. Keep the receiver and sender discovery ports aligned on both devices. The data and command ports are allocated per session and announced on the wire; they are not fixed.
 
@@ -70,38 +73,43 @@ cd Android
 gradle assembleDebug
 ```
 
-The debug APK is written to `Android\app\build\outputs\apk\debug\app-debug.apk`.
+The debug APK is written to `Android\app\build\outputs\apk\debug\CarpeCast-v<version>-debug.apk`.
 
 ### Windows
 
 **Requirements:** Windows 10 version 1809 or later, .NET 10 SDK, and Visual Studio 2022 with the Windows App SDK workload.
 
-Open `Windows\CarpeCast.slnx` in Visual Studio to run the app, or use:
+Open `Windows\CarpeCast.slnx` in Visual Studio and run the packaged app, or build a development package:
 
 ```powershell
-dotnet build Windows\CarpeCast.csproj
-dotnet run --project Windows\CarpeCast.csproj
+dotnet build Windows\CarpeCast.csproj -p:Platform=x64 -p:AppxPackage=true -p:AppxBundle=Never -p:AppxSymbolPackageEnabled=false
 ```
+
+Install the generated `Windows\AppPackages\CarpeCast_*_Test\CarpeCast_*.msix`, or use Visual Studio's Deploy action. Running the unpackaged executable is not supported because the app uses package identity for settings.
 
 ### Mac (Experimental)
 
-**Requirements:** GitHub account (for cloud building) or a local macOS environment with `swiftc` and Python 3.
+**Requirements:** macOS with Xcode command line tools (`swiftc`), or the GitHub Actions macOS runner; Python 3 with Pillow to generate the app icon.
 
-The Mac sender includes a complete graphical user interface (GUI) with persistent settings and uses a **Dual-Engine capture strategy**. This ensures media data is reliably captured and synced to Windows, even when focus is stolen by virtual machines like Parallels Desktop:
-1. **Low-Level Engine (`MediaRemote` API)**: A Swift helper binary globally captures track information from any active player (e.g., Chrome, standard media apps).
-2. **Direct Engine (`AppleScript` Automation)**: If the OS focus is occupied by a VM, the Python main process automatically falls back to AppleScript to communicate directly with `Apple Music` or `Spotify`, force-extracting the current track and precise millisecond timeline.
+The macOS sender is a SwiftUI app with persistent settings, a menu bar item, and a manual IP connection. It reads global media state through `MediaRemote` and falls back to `AppleScript` for Apple Music or Spotify when direct automation is required.
 
-You can download the pre-built `CarpeCast-Mac.zip` from the [Releases](https://github.com/jayfunc/CarpeCast/releases) page and extract it to get `CarpeCast.app`.
+You can download the pre-built `CarpeCast-Mac-vX.Y.Z.zip` from the [Releases](https://github.com/jayfunc/CarpeCast/releases) page and extract it to get `CarpeCast.app`.
 
-**To build the application yourself via Cloud CI:**
-1. Push the `Mac` directory and the `.github` workflows to your GitHub repository.
-2. GitHub Actions will automatically compile the Swift helper using `swiftc` and use `pyinstaller` to package the Python GUI and official Logo into a native macOS `.app` bundle.
-3. Download the `CarpeCast-Mac.zip` artifact from the **Actions** tab.
+**To build locally:**
+
+```bash
+cd Mac
+python3 -c "from PIL import Image; Image.open('../Windows/Assets/CarpeCast-logo.png').resize((512,512)).save('AppIcon.icns')"
+bash build.sh
+cp AppIcon.icns build/CarpeCast.app/Contents/Resources/
+```
+
+The **macOS Checks** workflow runs the Swift protocol tests and the same build on Mac changes. Release tags package the app as a zip.
 
 *Note:*
-* The Mac sender will automatically discover Windows receivers on your local network via UDP port 5001.
-* If the AppleScript fallback engine is triggered, macOS will prompt for automation permissions. Ensure you allow `CarpeCast` to control Music/Spotify in "System Settings -> Privacy & Security -> Automation".
-* On the first launch, you may need to allow the unsigned app to run via "Privacy & Security".
+* The Mac sender discovers Windows receivers on UDP 5001. If broadcasts are blocked, use **Add by IP** (UDP 5004).
+* If the AppleScript fallback is triggered, macOS prompts for automation permission. Allow `CarpeCast` to control Music/Spotify in "System Settings -> Privacy & Security -> Automation".
+* On the first launch, you may need to allow the unsigned app via "Privacy & Security".
 
 ### Protocol Conformance
 
@@ -118,14 +126,13 @@ cd Android; gradle :app:testDebugUnitTest
 bash Mac/run-protocol-tests.sh
 ```
 
-The protocol workflow runs the shared kit, Windows xUnit, and Android JUnit on
-Ubuntu; the macOS workflow runs the Swift runner before building the app.
+Commit checks are split by platform: **Protocol Conformance** runs the shared kit, **Windows Checks** runs xUnit and compiles the app, **Android Checks** runs JUnit and builds the debug APK, and **macOS Checks** runs the Swift runner and builds the app. A `v*` tag runs the Release workflow.
 
 ## Project Layout
 
 ```text
 Android/    Android sender: discovers receivers, reads media sessions, and handles remote commands
-Mac/        macOS sender (Experimental): Python (Tkinter) + Swift dual-engine global media capture
+Mac/        macOS sender (Experimental): SwiftUI app with MediaRemote/AppleScript capture
 Windows/    WinUI 3 receiver: displays media state and sends playback commands
 shared/     Cross-platform wire protocol spec, schemas, and golden vectors
 tools/      Developer tooling, including the protocol conformance kit
@@ -133,7 +140,7 @@ tools/      Developer tooling, including the protocol conformance kit
 
 ## Releasing
 
-Commits and pull requests run checks only: protocol conformance, Android unit tests, and the macOS build. Installers are built only for tags.
+Commits and pull requests run checks only: the shared protocol conformance kit plus the Windows, Android, and macOS platform checks. Installers are built only for tags.
 
 1. Bump the version in `Android/app/build.gradle.kts` (`appVersionName`), `Mac/CarpeCast-Swift/Info.plist` (`CFBundleShortVersionString`), and `Windows/Package.appxmanifest` (`Identity Version`), then push the commit.
 2. Push a tag `vX.Y.Z` that matches those versions. The `Release` workflow runs the tests and publishes:
@@ -152,6 +159,7 @@ Encode a keystore without line breaks (`[Convert]::ToBase64String([IO.File]::Rea
 
 - Android notification access is required to read media sessions from other apps.
 - Some media applications may not expose complete metadata, album art, or playback controls.
+- If broadcast discovery is blocked by the network, connect by IP instead (UDP 5004).
 - Avoid port conflicts with other applications. When changing a port, update the corresponding setting on the other device.
 
 ## License
