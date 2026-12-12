@@ -8,16 +8,17 @@ struct PlayerView: View {
     @State private var dragPosition: Double = 0.0
 
     var body: some View {
-        ZStack {
-            artworkBackground
-
-            VStack {
-                Spacer()
-                info
-                progress
-                controls
+        GeometryReader { geo in
+            HStack(alignment: .center, spacing: 32) {
+                cover(side: coverSide(available: geo.size))
+                details
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: 920)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(36)
         }
+        .background(artworkBackground)
         .navigationTitle(localized("Now Playing"))
         .navigationSubtitle(mediaManager.artist)
     }
@@ -28,36 +29,53 @@ struct PlayerView: View {
                 if let image = artworkImage {
                     Image(nsImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
-                        .mask(
-                            LinearGradient(
-                                gradient: Gradient(colors: [.white, .white, .clear]),
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .opacity(0.85)
-                        .id(mediaManager.albumArtBase64)
+                        .blur(radius: 60)
+                        .opacity(0.65)
+                        .id(artworkKey)
                         .transition(.opacity)
                 } else {
-                    Image(systemName: "music.note")
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 110, height: 110)
-                        .foregroundStyle(.quaternary)
-                        .frame(width: geo.size.width, height: geo.size.height)
+                    Color(nsColor: .windowBackgroundColor)
                 }
+
+                Rectangle()
+                    .fill(.ultraThinMaterial)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .animation(.smooth(duration: 0.5), value: mediaManager.albumArtBase64)
+            .animation(.smooth(duration: 0.5), value: artworkKey)
         }
         .ignoresSafeArea()
     }
 
-    private var info: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func cover(side: CGFloat) -> some View {
+        ZStack {
+            if let image = artworkImage {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(.quaternary)
+                Image(systemName: "music.note")
+                    .font(.system(size: side * 0.28))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(width: side, height: side)
+        .background(Color.black.opacity(0.15))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(.white.opacity(0.12), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.4), radius: 28, x: 0, y: 14)
+        .animation(.smooth(duration: 0.4), value: artworkKey)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let sourceApplication {
                 Button {
                     NSWorkspace.shared.open(sourceApplication.url)
@@ -75,29 +93,35 @@ struct PlayerView: View {
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular, in: .capsule)
-                .padding(.bottom, 8)
+                .padding(.bottom, 16)
             }
 
             Text(displayTitle)
-                .font(.largeTitle)
-                .fontWeight(.bold)
-                .lineLimit(1)
+                .font(.largeTitle.weight(.bold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
                 .contentTransition(.interpolate)
 
             Text(displayArtist)
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .padding(.top, 4)
                 .contentTransition(.interpolate)
 
             Text(displayAlbum)
                 .font(.subheadline)
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
+                .padding(.top, 2)
                 .contentTransition(.interpolate)
+
+            progress
+                .padding(.top, 24)
+
+            controls
+                .padding(.top, 26)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 36)
         .animation(.smooth(duration: 0.35), value: mediaManager.title)
     }
 
@@ -124,9 +148,6 @@ struct PlayerView: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 36)
-        .padding(.top, 16)
     }
 
     private var controls: some View {
@@ -165,8 +186,22 @@ struct PlayerView: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: mediaManager.isPlaying)
-        .padding(.top, 20)
-        .padding(.bottom, 40)
+    }
+
+    private func coverSide(available: CGSize) -> CGFloat {
+        let maxPoint = min(320, max(180, min(available.width * 0.38, available.height * 0.52)))
+        guard let rep = artworkImage?.representations.first else {
+            return maxPoint
+        }
+        let pixels = max(rep.pixelsWide, rep.pixelsHigh)
+        guard pixels > 0 else {
+            return maxPoint
+        }
+        return min(maxPoint, max(140, CGFloat(pixels) / 2))
+    }
+
+    private var artworkKey: Int {
+        mediaManager.albumArtBase64.hashValue
     }
 
     private var displayTitle: String {
@@ -182,11 +217,7 @@ struct PlayerView: View {
     }
 
     private var artworkImage: NSImage? {
-        guard let base64 = mediaManager.albumArtBase64.components(separatedBy: ",").last,
-              let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else {
-            return nil
-        }
-        return NSImage(data: data)
+        ArtworkImageCache.shared.image(for: mediaManager.albumArtBase64)
     }
 
     private func formatTime(ms: Double) -> String {
@@ -210,4 +241,28 @@ struct PlayerView: View {
     }
 
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
+}
+
+private final class ArtworkImageCache {
+    static let shared = ArtworkImageCache()
+
+    private var source = ""
+    private var cached: NSImage?
+
+    func image(for source: String) -> NSImage? {
+        if source == self.source {
+            return cached
+        }
+        self.source = source
+
+        guard let base64 = source.components(separatedBy: ",").last,
+              !base64.isEmpty,
+              let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else {
+            cached = nil
+            return nil
+        }
+
+        cached = NSImage(data: data)
+        return cached
+    }
 }
