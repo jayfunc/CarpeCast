@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carpecast.local/protocol/v1/announce.schema.json",
+  "title": "Parsed CarpeCast v1 discovery announcement",
+  "description": "The result of parsing a CARPECAST_RECEIVER or CARPECAST_SENDER datagram. The wire format is a colon-separated string; this schema describes the parsed fields used by the conformance vectors.",
+  "type": "object",
+  "required": [
+    "prefix",
+    "name",
+    "port",
+    "deviceType",
+    "osVersion"
+  ],
+  "properties": {
+    "prefix": {
+      "type": "string",
+      "enum": [
+        "CARPECAST_RECEIVER",
+        "CARPECAST_SENDER"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^:\\r\\n\\u0000]+$"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "deviceType": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "osVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "additionalProperties": false
+}

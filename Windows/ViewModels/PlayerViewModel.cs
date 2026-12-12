@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CarpeCast.Models;
+using CarpeCast.Protocol;
 using CarpeCast.Services;
 using Microsoft.UI.Dispatching;
 
@@ -244,19 +245,19 @@ public partial class PlayerViewModel : ObservableObject
     [RelayCommand]
     private async Task PlayPause()
     {
-        await _networkService.SendCommandAsync("TOGGLE_PLAY");
+        await _networkService.SendCommandAsync(ControlCommandCodec.BuildTogglePlay());
     }
 
     [RelayCommand]
     private async Task Next()
     {
-        await _networkService.SendCommandAsync("NEXT");
+        await _networkService.SendCommandAsync(ControlCommandCodec.BuildNext());
     }
 
     [RelayCommand]
     private async Task Previous()
     {
-        await _networkService.SendCommandAsync("PREV");
+        await _networkService.SendCommandAsync(ControlCommandCodec.BuildPrevious());
     }
 
     [RelayCommand]

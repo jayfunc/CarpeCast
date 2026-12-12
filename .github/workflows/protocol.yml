@@ -1,0 +1,58 @@
+name: Protocol Conformance
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - 'shared/protocol/**'
+      - 'tools/protocol-conformance/**'
+      - 'Windows/CarpeCast.Protocol/**'
+      - 'Windows/CarpeCast.Protocol.Tests/**'
+      - '.github/workflows/protocol.yml'
+  pull_request:
+    paths:
+      - 'shared/protocol/**'
+      - 'tools/protocol-conformance/**'
+      - 'Windows/CarpeCast.Protocol/**'
+      - 'Windows/CarpeCast.Protocol.Tests/**'
+      - '.github/workflows/protocol.yml'
+  workflow_dispatch:
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate protocol vectors
+        run: python tools/protocol-conformance/conformance.py check --quiet
+
+      - name: Run UDP loopback conformance
+        run: python tools/protocol-conformance/conformance.py loopback
+
+  dotnet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run Windows protocol codec tests
+        run: dotnet test Windows/CarpeCast.Protocol.Tests/CarpeCast.Protocol.Tests.csproj --nologo

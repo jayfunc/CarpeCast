@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CarpeCast.Models;
+using CarpeCast.Protocol;
 using CarpeCast.Services;
 using Microsoft.UI.Dispatching;
 
@@ -123,7 +124,9 @@ public partial class DevicesViewModel : ObservableObject
         {
             TargetConnectedDeviceIP = device.IPAddress;
             var endpoint = new System.Net.IPEndPoint(System.Net.IPAddress.Parse(device.IPAddress), device.CommandPort);
-            await _networkService.SendCommandToEndpointAsync("CONNECT_REQUEST", endpoint);
+            await _networkService.SendCommandToEndpointAsync(
+                ControlCommandCodec.BuildConnectRequest(),
+                endpoint);
         }
     }
 
@@ -203,7 +206,9 @@ public partial class DevicesViewModel : ObservableObject
         {
             TargetConnectedDeviceIP = null;
             var endpoint = new System.Net.IPEndPoint(System.Net.IPAddress.Parse(device.IPAddress), device.CommandPort);
-            await _networkService.SendCommandToEndpointAsync("DISCONNECT_REQUEST", endpoint);
+            await _networkService.SendCommandToEndpointAsync(
+                ControlCommandCodec.BuildDisconnectRequest(),
+                endpoint);
             
             device.IsConnected = false;
             UpdateConnectedDevices();

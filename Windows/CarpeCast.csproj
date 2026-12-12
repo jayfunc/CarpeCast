@@ -39,6 +39,18 @@
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="CarpeCast.Protocol\CarpeCast.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="CarpeCast.Protocol\**;CarpeCast.Protocol.Tests\**" />
+    <None Remove="CarpeCast.Protocol\**;CarpeCast.Protocol.Tests\**" />
+    <Content Remove="CarpeCast.Protocol\**;CarpeCast.Protocol.Tests\**" />
+    <EmbeddedResource Remove="CarpeCast.Protocol\**;CarpeCast.Protocol.Tests\**" />
+    <Page Remove="CarpeCast.Protocol\**;CarpeCast.Protocol.Tests\**" />
+  </ItemGroup>
+
   <!--
     Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
     Tools extension to be activated for this project even if the Windows App SDK Nuget
@@ -100,6 +112,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <Target Name="GenerateVersionInfo" BeforeTargets="BeforeBuild;MarkupCompilePass1">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
     <Exec Command="powershell -Command &quot;(git log -1 --format='%25%25cd' --date=format:'%25%25Y-%25%25m-%25%25d %25%25H:%25%25M').Trim() | Out-File -Encoding UTF8 '$(IntermediateOutputPath)git_date.txt'&quot;" />
     <Exec Command="powershell -Command &quot;(git rev-parse --short HEAD).Trim() | Out-File -Encoding UTF8 '$(IntermediateOutputPath)git_hash.txt'&quot;" />
     <ReadLinesFromFile File="$(IntermediateOutputPath)git_date.txt">

@@ -88,7 +88,7 @@ class NetworkManager: ObservableObject {
         if clearTarget {
             UserDefaults.standard.removeObject(forKey: "targetConnectedDeviceIP")
             if let device = connectedDevice, let sock = syncSocket {
-                let dict: [String: Any] = ["command": "DISCONNECT"]
+                let dict = buildDisconnectDictionary()
                 if let data = try? JSONSerialization.data(withJSONObject: dict, options: []) {
                     sock.send(data: data, to: device.ip, port: UInt16(device.port))
                 }
@@ -103,30 +103,33 @@ class NetworkManager: ObservableObject {
         discoverySocket = UDPSocket()
         if discoverySocket?.bind(port: discoveryPort) == true {
             discoverySocket?.startReceiving { [weak self] (msg, ip) in
-                if msg.hasPrefix("CARPECAST_RECEIVER:") {
-                    let parts = msg.components(separatedBy: ":")
-                    let name = parts.count > 1 ? parts[1] : "PC"
-                    let port = parts.count > 2 ? (Int(parts[2]) ?? 5000) : 5000
-                    let type = parts.count > 3 ? parts[3] : "Desktop"
-                    
-                    DispatchQueue.main.async {
-                        var currentDevice: DiscoveredDevice
-                        if let idx = self?.discoveredDevices.firstIndex(where: { $0.ip == ip }) {
-                            self?.discoveredDevices[idx].name = name
-                            self?.discoveredDevices[idx].port = port
-                            self?.discoveredDevices[idx].type = type
-                            self?.discoveredDevices[idx].lastSeen = Date()
-                            currentDevice = (self?.discoveredDevices[idx])!
-                        } else {
-                            currentDevice = DiscoveredDevice(ip: ip, name: name, port: port, type: type)
-                            self?.discoveredDevices.append(currentDevice)
-                        }
-                        
-                        // Auto-reconnect if it matches target
-                        if let targetIp = UserDefaults.standard.string(forKey: "targetConnectedDeviceIP"),
-                           targetIp == ip, self?.connectedDevice == nil {
-                            self?.connectToDevice(currentDevice)
-                        }
+                guard let self = self,
+                      let announce = parseReceiverAnnounce(msg).value else {
+                    return
+                }
+
+                DispatchQueue.main.async {
+                    var currentDevice: DiscoveredDevice
+                    if let idx = self.discoveredDevices.firstIndex(where: { $0.ip == ip }) {
+                        self.discoveredDevices[idx].name = announce.name
+                        self.discoveredDevices[idx].port = announce.port
+                        self.discoveredDevices[idx].type = announce.deviceType
+                        self.discoveredDevices[idx].lastSeen = Date()
+                        currentDevice = self.discoveredDevices[idx]
+                    } else {
+                        currentDevice = DiscoveredDevice(
+                            ip: ip,
+                            name: announce.name,
+                            port: announce.port,
+                            type: announce.deviceType
+                        )
+                        self.discoveredDevices.append(currentDevice)
+                    }
+
+                    // Auto-reconnect if it matches target
+                    if let targetIp = UserDefaults.standard.string(forKey: "targetConnectedDeviceIP"),
+                       targetIp == ip, self.connectedDevice == nil {
+                        self.connectToDevice(currentDevice)
                     }
                 }
             }
@@ -154,14 +157,20 @@ class NetworkManager: ObservableObject {
         if commandSocket?.bind(port: 0) == true {
             self.commandPort = commandSocket?.localPort() ?? 0
             commandSocket?.startReceiving { [weak self] (cmd, ip) in
-                guard let self = self else { return }
-                if cmd == "CONNECT_REQUEST" {
+                guard let self = self,
+                      let command = parseCommand(cmd).command else {
+                    return
+                }
+
+                if command.name == ControlCommandNames.connectRequest {
                     DispatchQueue.main.async {
-                        let dev = self.discoveredDevices.first(where: { $0.ip == ip }) ??
-                            DiscoveredDevice(ip: ip, name: "Remote PC", port: 5000, type: "Desktop")
-                        self.connectToDevice(dev)
+                        guard let device = self.discoveredDevices.first(where: { $0.ip == ip }) else {
+                            cLog("CONNECT_REQUEST from undiscovered receiver \(ip)")
+                            return
+                        }
+                        self.connectToDevice(device)
                     }
-                } else if cmd == "DISCONNECT_REQUEST" {
+                } else if command.name == ControlCommandNames.disconnectRequest {
                     DispatchQueue.main.async {
                         self.disconnect(clearTarget: true)
                     }
@@ -180,7 +189,12 @@ class NetworkManager: ObservableObject {
         
         broadcastTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
-            let msg = "CARPECAST_SENDER:\(self.deviceName):\(self.commandPort):Desktop:macOS"
+            let msg = buildSenderAnnounce(
+                name: self.deviceName,
+                commandPort: Int(self.commandPort),
+                deviceType: "Desktop",
+                osVersion: "macOS"
+            )
             self.broadcastSocket?.send(string: msg, to: "255.255.255.255", port: self.senderDiscoveryPort)
         }
     }
@@ -190,18 +204,21 @@ class NetworkManager: ObservableObject {
             guard let self = self, let device = self.connectedDevice, let sock = self.syncSocket else { return }
             
             let m = MediaManager.shared
-            var dict: [String: Any] = [
-                "title": m.title,
-                "artist": m.artist,
-                "album": m.album,
-                "isPlaying": m.isPlaying,
-                "position": m.position,
-                "duration": m.duration,
-                "commandPort": Int(self.commandPort),
-                "deviceName": self.deviceName,
-                "deviceType": "Desktop",
-                "osVersion": "macOS"
-            ]
+            var dict = buildMediaStateDictionary(
+                MediaStatePayload(
+                    title: m.title,
+                    artist: m.artist,
+                    album: m.album,
+                    isPlaying: m.isPlaying,
+                    positionMs: m.position,
+                    durationMs: m.duration,
+                    commandPort: Int(self.commandPort),
+                    deviceName: self.deviceName,
+                    deviceType: "Desktop",
+                    osVersion: "macOS",
+                    albumArtBase64: nil
+                )
+            )
             let trackKey = "\(m.title)|\(m.artist)|\(m.album)"
             let trackChanged = trackKey != self.lastSentTrackKey
             // MediaRemote can publish a new track before its artwork is available.
@@ -284,25 +301,24 @@ class NetworkManager: ObservableObject {
             if self.albumArtRetriesRemaining > 0,
                let transferId = self.albumArtTransferId,
                !self.cachedAlbumArtBase64.isEmpty {
-                let artBytes = Array(self.cachedAlbumArtBase64.utf8)
-                let chunkCount = (artBytes.count + self.albumArtChunkSize - 1) / self.albumArtChunkSize
+                let chunks = splitBase64Chunks(
+                    self.cachedAlbumArtBase64,
+                    chunkSize: self.albumArtChunkSize
+                )
+                let packets = buildChunkPackets(
+                    base: dict,
+                    transferId: transferId,
+                    chunks: chunks
+                )
 
-                for chunkIndex in 0..<chunkCount {
-                    let start = chunkIndex * self.albumArtChunkSize
-                    let end = min(start + self.albumArtChunkSize, artBytes.count)
-                    var chunkPacket = dict
-                    chunkPacket["albumArtTransferId"] = transferId
-                    chunkPacket["albumArtChunkIndex"] = chunkIndex
-                    chunkPacket["albumArtChunkCount"] = chunkCount
-                    chunkPacket["albumArtChunk"] = String(decoding: artBytes[start..<end], as: UTF8.self)
-
-                    if let data = try? JSONSerialization.data(withJSONObject: chunkPacket, options: []) {
+                for packet in packets {
+                    if let data = try? JSONSerialization.data(withJSONObject: packet, options: []) {
                         sock.send(data: data, to: device.ip, port: UInt16(device.port))
                     }
                 }
 
                 self.albumArtRetriesRemaining -= 1
-                NSLog("[CarpeCast] Sending albumArt in %d chunks, total length: %d, retries remaining: %d", chunkCount, self.cachedAlbumArtBase64.count, self.albumArtRetriesRemaining)
+                NSLog("[CarpeCast] Sending albumArt in %d chunks, total length: %d, retries remaining: %d", chunks.count, self.cachedAlbumArtBase64.count, self.albumArtRetriesRemaining)
                 return
             }
             // If track has not changed, omit albumArt key entirely - Windows keeps the cached image

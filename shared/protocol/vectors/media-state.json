@@ -1,0 +1,480 @@
+{
+  "spec": "v1",
+  "kind": "media-state",
+  "vectors": [
+    {
+      "id": "media-state.android.playing.no-art",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 61234,
+        "duration": 226000,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": true,
+        "isDisconnect": false,
+        "ignored": false,
+        "albumArt": "absent",
+        "fields": {
+          "title": "夜曲",
+          "artist": "周杰伦",
+          "album": "十一月的萧邦",
+          "position": 61234,
+          "duration": 226000,
+          "commandPort": 50124
+        }
+      },
+      "notes": "A heartbeat without albumArt means 'keep the artwork already cached'."
+    },
+    {
+      "id": "media-state.android.paused.art-empty",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": false,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "albumArt": ""
+      },
+      "expect": {
+        "valid": true,
+        "isDisconnect": false,
+        "ignored": false,
+        "albumArt": "empty",
+        "fields": {
+          "isPlaying": false,
+          "position": 0,
+          "duration": 0
+        }
+      },
+      "notes": "An empty albumArt explicitly clears the cached image."
+    },
+    {
+      "id": "media-state.macos.playing.art-present",
+      "kind": "media-state",
+      "source": "macos",
+      "transport": "udp/data",
+      "payload": {
+        "title": "Dorothy",
+        "artist": "Nujabes",
+        "album": "Luv(sic) Hexalogy",
+        "isPlaying": true,
+        "position": 61234.5,
+        "duration": 226000,
+        "commandPort": 50125,
+        "deviceName": "Jay's MacBook Air",
+        "deviceType": "Desktop",
+        "osVersion": "macOS",
+        "albumArt": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+      },
+      "expect": {
+        "valid": true,
+        "isDisconnect": false,
+        "ignored": false,
+        "albumArt": "present",
+        "fields": {
+          "title": "Dorothy",
+          "position": 61234.5,
+          "deviceType": "Desktop"
+        }
+      },
+      "notes": "position is a JSON number, not necessarily an integer. macOS sends a Double."
+    },
+    {
+      "id": "media-state.android.float-position",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 61234.75,
+        "duration": 226000,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": true,
+        "albumArt": "absent",
+        "fields": {
+          "position": 61234.75
+        }
+      },
+      "notes": "Receivers must accept fractional milliseconds even though Android currently sends Long."
+    },
+    {
+      "id": "media-state.android.unknown-fields",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 61234,
+        "duration": 226000,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "genre": "pop",
+        "sourcePackage": "com.spotify.music",
+        "v": 1
+      },
+      "expect": {
+        "valid": true,
+        "albumArt": "absent",
+        "fields": {
+          "title": "夜曲"
+        }
+      },
+      "notes": "Unknown JSON properties are ignored and must not invalidate the packet."
+    },
+    {
+      "id": "media-state.android.title-change.no-art",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "晴天",
+        "artist": "周杰伦",
+        "album": "叶惠美",
+        "isPlaying": true,
+        "position": 1000,
+        "duration": 269000,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": true,
+        "albumArt": "absent",
+        "fields": {
+          "title": "晴天"
+        }
+      },
+      "notes": "A track change may arrive before the new artwork. Windows clears the old image on a title change; other receivers may keep it until art arrives."
+    },
+    {
+      "id": "media-state.android.no-media",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "",
+        "artist": "",
+        "album": "",
+        "isPlaying": false,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": true,
+        "isDisconnect": false,
+        "ignored": false,
+        "albumArt": "absent",
+        "fields": {
+          "title": "",
+          "artist": "",
+          "isPlaying": false
+        }
+      },
+      "notes": "Android sends an empty state when no media controller is active. Windows maps this to its localized 'No Media Playing' text."
+    },
+    {
+      "id": "media-state.android.chunk-single-packet",
+      "kind": "media-state",
+      "source": "macos",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 61234,
+        "duration": 226000,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "albumArtTransferId": "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+        "albumArtChunkIndex": 0,
+        "albumArtChunkCount": 3,
+        "albumArtChunk": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+      },
+      "expect": {
+        "valid": true,
+        "albumArt": "chunk",
+        "fields": {
+          "albumArtChunkCount": 3,
+          "albumArtChunkIndex": 0
+        }
+      },
+      "notes": "One packet of a chunked transfer. It must not be treated as a complete image."
+    },
+    {
+      "id": "media-state.android.disconnect",
+      "kind": "media-state",
+      "source": "macos",
+      "transport": "udp/data",
+      "payload": {
+        "command": "DISCONNECT",
+        "reason": "user"
+      },
+      "expect": {
+        "valid": true,
+        "isDisconnect": true,
+        "ignored": false
+      },
+      "notes": "Other fields in a disconnect packet are ignored."
+    },
+    {
+      "id": "media-state.android.unknown-command-ignored",
+      "kind": "media-state",
+      "source": "macos",
+      "transport": "udp/data",
+      "payload": {
+        "command": "REBOOT"
+      },
+      "expect": {
+        "valid": true,
+        "isDisconnect": false,
+        "ignored": true
+      },
+      "notes": "v1 defines only DISCONNECT. Unknown JSON commands are ignored; Windows currently misparses this as media state."
+    },
+    {
+      "id": "media-state.invalid.missing-title",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": false,
+        "error": "required"
+      }
+    },
+    {
+      "id": "media-state.invalid.title-type",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": 123,
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": false,
+        "error": "type"
+      }
+    },
+    {
+      "id": "media-state.invalid.command-port-string",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "commandPort": "50124",
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": false,
+        "error": "type"
+      }
+    },
+    {
+      "id": "media-state.invalid.negative-position",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": -1,
+        "duration": 226000,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": false,
+        "error": "range"
+      }
+    },
+    {
+      "id": "media-state.invalid.command-port-range",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 70000,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": false,
+        "error": "range"
+      }
+    },
+    {
+      "id": "media-state.invalid.partial-chunk",
+      "kind": "media-state",
+      "source": "macos",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "albumArtTransferId": "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+        "albumArtChunkIndex": 0,
+        "albumArtChunkCount": 3
+      },
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      }
+    },
+    {
+      "id": "media-state.invalid.art-and-chunk",
+      "kind": "media-state",
+      "source": "macos",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "albumArt": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "albumArtTransferId": "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+        "albumArtChunkIndex": 0,
+        "albumArtChunkCount": 3,
+        "albumArtChunk": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+      },
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      }
+    },
+    {
+      "id": "media-state.invalid.bad-base64",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15",
+        "albumArt": "not base64!"
+      },
+      "expect": {
+        "valid": false,
+        "error": "base64"
+      }
+    },
+    {
+      "id": "media-state.raw.invalid-json",
+      "kind": "raw",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": "{not json",
+      "expect": {
+        "valid": false,
+        "error": "json"
+      }
+    },
+    {
+      "id": "media-state.raw.not-object",
+      "kind": "raw",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": "[]",
+      "expect": {
+        "valid": false,
+        "error": "not-object"
+      }
+    }
+  ]
+}

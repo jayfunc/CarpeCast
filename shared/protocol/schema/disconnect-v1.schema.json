@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carpecast.local/protocol/v1/disconnect.schema.json",
+  "title": "CarpeCast v1 disconnect notification",
+  "description": "Sent by a sender to the receiver data port to end the session.",
+  "type": "object",
+  "required": [
+    "command"
+  ],
+  "properties": {
+    "command": {
+      "const": "DISCONNECT"
+    }
+  },
+  "additionalProperties": true
+}

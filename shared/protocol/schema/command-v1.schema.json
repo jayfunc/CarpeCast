@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carpecast.local/protocol/v1/command.schema.json",
+  "title": "Parsed CarpeCast v1 control command",
+  "description": "The result of parsing a plain-text receiver-to-sender command. Only SEEK carries positionMs.",
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "enum": [
+        "CONNECT_REQUEST",
+        "DISCONNECT_REQUEST",
+        "TOGGLE_PLAY",
+        "PLAY",
+        "PAUSE",
+        "NEXT",
+        "PREV",
+        "SEEK"
+      ]
+    },
+    "positionMs": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false
+}

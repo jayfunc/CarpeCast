@@ -10,4 +10,6 @@
     <Platform Solution="*|x86" Project="x86" />
     <Deploy />
   </Project>
+  <Project Path="CarpeCast.Protocol/CarpeCast.Protocol.csproj" />
+  <Project Path="CarpeCast.Protocol.Tests/CarpeCast.Protocol.Tests.csproj" />
 </Solution>

@@ -50,11 +50,12 @@ CarpeCast 拾音 是一个在局域网内将 Android 或 macOS 设备的媒体�
 
 | 用途 | 默认端口 | 说明 |
 | --- | ---: | --- |
-| 设备发现 | UDP 5001 | Windows 广播、发送端监听 |
-| 媒体状态 | UDP 5000 | 发送端向 Windows 发送播放状态 |
-| 播放控制 | 动态分配 | Windows 向发送端发送控制命令（端口动态分配） |
+| 接收端发现 | UDP 5001 | Windows 广播接收端信息，发送端监听 |
+| 发送端存在 | UDP 5003 | 发送端广播命令端口，Windows 监听 |
+| 媒体状态 | 动态分配 | 发送端发往 Windows 广播的接收端数据端口 |
+| 播放控制 | 动态分配 | Windows 发往发送端广播的命令端口 |
 
-Windows 端的“发现端口”和“媒体数据端口”可在设置中修改；Android 端的发现端口也可在设置中修改。为确保设备正常发现，请让两端的发现端口保持一致。
+Windows、Android、macOS 都可在设置中修改两个发现端口；请让两端的接收端发现端口和发送端发现端口分别保持一致。数据端口和命令端口按会话动态分配并通过报文告知，不是固定端口。
 
 ## 开发与构建
 
@@ -102,12 +103,27 @@ Mac 发送端拥有完整的图形界面（GUI），支持配置持久化，并�
 * 如果触发了 AppleScript 降级引擎，macOS 会弹出自动化控制请求，请务必在“系统设置 -> 隐私与安全性 -> 自动化”中允许 `CarpeCast` 控制 Music/Spotify。
 * 初次运行可能需要在“隐私与安全性”中点击“仍要打开”以允许未签名的应用运行。
 
+### 协议一致性测试
+
+三端共用的线协议规范位于 `shared/protocol`，黄金报文由统一的跨语言工具校验，并可被各平台测试复用：
+
+```powershell
+python tools/protocol-conformance/conformance.py check
+python tools/protocol-conformance/conformance.py loopback
+dotnet test Windows\CarpeCast.Protocol.Tests\CarpeCast.Protocol.Tests.csproj
+cd Android; gradle :app:testDebugUnitTest
+# macOS 测试 runner（由 macOS 工作流执行）
+bash Mac/run-protocol-tests.sh
+```
+
 ## 项目结构
 
 ```text
 Android/    Android 发送端，负责发现设备、读取媒体会话并执行远程命令
 Mac/        macOS 发送端 (实验性)，基于 Python (Tkinter) + Swift，双引擎全局抓取媒体状态
 Windows/    WinUI 3 接收端，负责显示媒体状态并发送播放控制命令
+shared/     跨平台线协议规范、Schema 与黄金报文
+tools/      开发工具，包括协议一致性测试
 ```
 
 ## 注意事项

@@ -1,0 +1,232 @@
+{
+  "spec": "v1",
+  "kind": "chunking",
+  "bases": {
+    "android-playing": {
+      "title": "夜曲",
+      "artist": "周杰伦",
+      "album": "十一月的萧邦",
+      "isPlaying": true,
+      "position": 61234,
+      "duration": 226000,
+      "commandPort": 50124,
+      "deviceName": "Pixel 9",
+      "deviceType": "Phone",
+      "osVersion": "Android 15"
+    },
+    "with-art": {
+      "title": "夜曲",
+      "artist": "周杰伦",
+      "album": "十一月的萧邦",
+      "isPlaying": true,
+      "position": 61234,
+      "duration": 226000,
+      "commandPort": 50124,
+      "deviceName": "Pixel 9",
+      "deviceType": "Phone",
+      "osVersion": "Android 15",
+      "albumArt": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    }
+  },
+  "vectors": [
+    {
+      "id": "chunk.out-of-order",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+      "chunkCount": 3,
+      "chunks": [
+        {
+          "index": 2,
+          "data": "DwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        },
+        {
+          "index": 0,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        },
+        {
+          "index": 1,
+          "data": "CAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ"
+        }
+      ],
+      "expect": {
+        "valid": true,
+        "albumArt": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+      },
+      "notes": "Chunks may arrive out of order. Reassemble by (sender IP, transferId), then concatenate by index."
+    },
+    {
+      "id": "chunk.duplicate-chunks",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "0d5a8f6c-7d1e-4f63-9c11-3a2b5e6f7a80",
+      "chunkCount": 3,
+      "chunks": [
+        {
+          "index": 0,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        },
+        {
+          "index": 1,
+          "data": "CAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ"
+        },
+        {
+          "index": 0,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        },
+        {
+          "index": 2,
+          "data": "DwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        }
+      ],
+      "expect": {
+        "valid": true,
+        "albumArt": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+      },
+      "notes": "Retransmitted chunks are idempotent. macOS currently sends each transfer up to four times."
+    },
+    {
+      "id": "chunk.invalid.index-out-of-range",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "chunkCount": 3,
+      "chunks": [
+        {
+          "index": 3,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        }
+      ],
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      }
+    },
+    {
+      "id": "chunk.invalid.negative-index",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "chunkCount": 3,
+      "chunks": [
+        {
+          "index": -1,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        }
+      ],
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      }
+    },
+    {
+      "id": "chunk.invalid.count-too-large",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "chunkCount": 1001,
+      "chunks": [
+        {
+          "index": 0,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        }
+      ],
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      },
+      "notes": "The 1000-chunk cap bounds receiver memory."
+    },
+    {
+      "id": "chunk.invalid.count-zero",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "chunkCount": 0,
+      "chunks": [],
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      }
+    },
+    {
+      "id": "chunk.invalid.missing-field",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "chunkCount": 3,
+      "omitFields": [
+        "albumArtChunk"
+      ],
+      "chunks": [
+        {
+          "index": 0,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        }
+      ],
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      },
+      "notes": "All four chunk fields travel together."
+    },
+    {
+      "id": "chunk.invalid.album-art-and-chunk",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "with-art",
+      "transferId": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "chunkCount": 3,
+      "chunks": [
+        {
+          "index": 0,
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+        }
+      ],
+      "expect": {
+        "valid": false,
+        "error": "chunk"
+      },
+      "notes": "A packet must not carry both a complete albumArt and chunk fields."
+    },
+    {
+      "id": "chunk.invalid.assembled-base64",
+      "kind": "chunk-sequence",
+      "source": "macos",
+      "transport": "udp/data",
+      "base": "android-playing",
+      "transferId": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "chunkCount": 2,
+      "chunks": [
+        {
+          "index": 0,
+          "data": "QUJD"
+        },
+        {
+          "index": 1,
+          "data": "=R0hJ"
+        }
+      ],
+      "expect": {
+        "valid": false,
+        "error": "base64"
+      },
+      "notes": "Individual chunks are slices; padding may only appear at the end of the assembled text."
+    }
+  ]
+}

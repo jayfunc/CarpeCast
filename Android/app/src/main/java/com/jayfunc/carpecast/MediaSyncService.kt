@@ -27,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -365,28 +364,28 @@ class MediaSyncService : NotificationListenerService() {
         val isTablet = (resources.configuration.screenLayout and android.content.res.Configuration.SCREENLAYOUT_SIZE_MASK) >= android.content.res.Configuration.SCREENLAYOUT_SIZE_LARGE
         val devType = if (isTv) "TV" else if (isTablet) "Tablet" else "Phone"
 
-        val json = JSONObject().apply {
-            put("title", title)
-            put("artist", artist)
-            put("album", album)
-            put("isPlaying", isPlaying)
-            put("position", position)
-            put("duration", duration)
-            put("commandPort", commandPort)
-            put("deviceName", deviceName)
-            put("deviceType", devType)
-            put("osVersion", "Android ${android.os.Build.VERSION.RELEASE}")
-            // Only include albumArt key when art changed; absence = "keep cached art on receiver"
-            if (isNewArt) {
-                put("albumArt", cachedAlbumArtBase64)
-            }
-        }
+        val json = buildMediaStateJson(
+            MediaStatePayload(
+                title = title,
+                artist = artist,
+                album = album,
+                isPlaying = isPlaying,
+                positionMs = position,
+                durationMs = duration,
+                commandPort = commandPort,
+                deviceName = deviceName,
+                deviceType = devType,
+                osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
+                // Only include albumArt when art changed; absence = "keep cached art on receiver"
+                albumArtBase64 = if (isNewArt) cachedAlbumArtBase64 else null,
+            )
+        )
 
         val targetDataPort = pcDataPorts[ip.hostAddress] ?: 5000
 
         Thread {
             try {
-                val data = json.toString().toByteArray()
+                val data = json.toByteArray()
                 val packet = DatagramPacket(data, data.size, ip, targetDataPort)
                 dataSocket?.send(packet)
             } catch (e: Exception) {
@@ -418,13 +417,12 @@ class MediaSyncService : NotificationListenerService() {
                         val packet = DatagramPacket(buffer, buffer.size)
                         discoverySocket?.receive(packet)
                         val msg = String(packet.data, 0, packet.length)
-                        if (msg.startsWith("CARPECAST_RECEIVER:")) {
-                            val parts = msg.split(":")
-                            val deviceName = if (parts.size > 1) parts[1] else "PC"
-                            val dataPort =
-                                if (parts.size > 2) parts[2].toIntOrNull() ?: 5000 else 5000
-                            val deviceType = if (parts.size > 3) parts[3] else "Desktop"
-                            val osVersion = if (parts.size > 4) parts[4] else "Windows"
+                        val announce = parseReceiverAnnounce(msg).value
+                        if (announce != null) {
+                            val deviceName = announce.name
+                            val dataPort = announce.port
+                            val deviceType = announce.deviceType
+                            val osVersion = announce.osVersion
 
                             val ipString = packet.address.hostAddress ?: continue
                             val isNew = !discoveredPcs.containsKey(ipString)
@@ -506,7 +504,10 @@ class MediaSyncService : NotificationListenerService() {
                         val packet = DatagramPacket(buffer, buffer.size)
                         dataSocket?.receive(packet)
                         val cmd = String(packet.data, 0, packet.length)
-                        handleCommand(cmd)
+                        val parsed = parseCommand(cmd)
+                        if (parsed is CommandParseResult.Parsed) {
+                            handleCommand(parsed.command)
+                        }
                     }
                 } catch (e: Exception) {
                 }
@@ -524,31 +525,36 @@ class MediaSyncService : NotificationListenerService() {
                     val packet = DatagramPacket(buffer, buffer.size)
                     commandSocket?.receive(packet)
                     val cmd = String(packet.data, 0, packet.length)
-                    if (cmd == "CONNECT_REQUEST") {
-                        val ipStr = packet.address.hostAddress
-                        targetConnectedPcIp = ipStr
-                        getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("targetConnectedPcIp", ipStr).apply()
-                        selectedPcIp = packet.address
-                        MediaStateRepository.updateSelectedPcIp(ipStr)
-                        // Reset art key so the next send includes the current art for the new receiver
-                        lastSentTrackKey = ""
-                        val pcName = ipStr?.let { pcInfoMap[it]?.name }
-                        Handler(Looper.getMainLooper()).post {
-                            updateForegroundNotification(pcName)
-                            sendMediaState(activeControllers.firstOrNull())
+                    val parsed = parseCommand(cmd)
+                    if (parsed is CommandParseResult.Parsed) {
+                        when (parsed.command.name) {
+                            Commands.CONNECT_REQUEST -> {
+                                val ipStr = packet.address.hostAddress
+                                targetConnectedPcIp = ipStr
+                                getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("targetConnectedPcIp", ipStr).apply()
+                                selectedPcIp = packet.address
+                                MediaStateRepository.updateSelectedPcIp(ipStr)
+                                // Reset art key so the next send includes the current art for the new receiver
+                                lastSentTrackKey = ""
+                                val pcName = ipStr?.let { pcInfoMap[it]?.name }
+                                Handler(Looper.getMainLooper()).post {
+                                    updateForegroundNotification(pcName)
+                                    sendMediaState(activeControllers.firstOrNull())
+                                }
+                            }
+                            Commands.DISCONNECT_REQUEST -> {
+                                targetConnectedPcIp = null
+                                getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("targetConnectedPcIp").apply()
+                                if (selectedPcIp?.hostAddress == packet.address.hostAddress) {
+                                    selectedPcIp = null
+                                    MediaStateRepository.updateSelectedPcIp(null)
+                                }
+                                Handler(Looper.getMainLooper()).post {
+                                    updateForegroundNotification(null)
+                                }
+                            }
+                            else -> handleCommand(parsed.command)
                         }
-                    } else if (cmd == "DISCONNECT_REQUEST") {
-                        targetConnectedPcIp = null
-                        getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("targetConnectedPcIp").apply()
-                        if (selectedPcIp?.hostAddress == packet.address.hostAddress) {
-                            selectedPcIp = null
-                            MediaStateRepository.updateSelectedPcIp(null)
-                        }
-                        Handler(Looper.getMainLooper()).post {
-                            updateForegroundNotification(null)
-                        }
-                    } else {
-                        handleCommand(cmd)
                     }
                 }
             } catch (e: Exception) {
@@ -572,7 +578,12 @@ class MediaSyncService : NotificationListenerService() {
                         val devType = if (isTv) "TV" else if (isTablet) "Tablet" else "Phone"
                         val osVersion = android.os.Build.VERSION.RELEASE
                         
-                        val msg = "CARPECAST_SENDER:$deviceName:$commandPort:$devType:Android $osVersion"
+                        val msg = buildSenderAnnounce(
+                            deviceName,
+                            commandPort,
+                            devType,
+                            "Android $osVersion",
+                        )
                         val data = msg.toByteArray()
                         // Broadcast so new PCs can discover us
                         val packet = DatagramPacket(data, data.size, broadcastAddress, senderDiscoveryPort)
@@ -646,31 +657,13 @@ class MediaSyncService : NotificationListenerService() {
         return START_STICKY
     }
 
-    private fun handleCommand(cmd: String) {
+    private fun handleCommand(command: ControlCommand) {
         Handler(Looper.getMainLooper()).post {
-            if (cmd == "DISCONNECT") {
-                targetConnectedPcIp = null
-                getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("targetConnectedPcIp").apply()
-                selectedPcIp = null
-                MediaStateRepository.updateSelectedPcIp(null)
-                updateForegroundNotification(null)
-                return@post
-            }
-
             val controller = activeControllers.firstOrNull() ?: return@post
             val transportControls = controller.transportControls
-            
-            if (cmd.startsWith("SEEK:")) {
-                val posStr = cmd.removePrefix("SEEK:")
-                val pos = posStr.toLongOrNull()
-                if (pos != null) {
-                    transportControls.seekTo(pos)
-                }
-                return@post
-            }
 
-            when (cmd) {
-                "TOGGLE_PLAY" -> {
+            when (command.name) {
+                Commands.TOGGLE_PLAY -> {
                     if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
                         transportControls.pause()
                     } else {
@@ -678,10 +671,12 @@ class MediaSyncService : NotificationListenerService() {
                     }
                 }
 
-                "PLAY" -> transportControls.play()
-                "PAUSE" -> transportControls.pause()
-                "NEXT" -> transportControls.skipToNext()
-                "PREV" -> transportControls.skipToPrevious()
+                Commands.PLAY -> transportControls.play()
+                Commands.PAUSE -> transportControls.pause()
+                Commands.NEXT -> transportControls.skipToNext()
+                Commands.PREV -> transportControls.skipToPrevious()
+                Commands.SEEK -> command.positionMs?.let { transportControls.seekTo(it) }
+                else -> Unit
             }
         }
     }
@@ -691,10 +686,7 @@ class MediaSyncService : NotificationListenerService() {
         val targetPort = pcDataPorts[targetIp.hostAddress] ?: return
         serviceScope.launch(Dispatchers.IO) {
             try {
-                val json = org.json.JSONObject().apply {
-                    put("command", "DISCONNECT")
-                }.toString()
-                val data = json.toByteArray()
+                val data = buildDisconnectJson().toByteArray()
                 dataSocket?.send(DatagramPacket(data, data.size, targetIp, targetPort))
             } catch (e: Exception) {
             }

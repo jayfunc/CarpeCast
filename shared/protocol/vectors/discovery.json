@@ -1,0 +1,218 @@
+{
+  "spec": "v1",
+  "kind": "discovery",
+  "vectors": [
+    {
+      "id": "discovery.receiver.basic",
+      "kind": "discovery.receiver",
+      "source": "windows",
+      "transport": "udp/discovery-receiver:5001",
+      "payload": "CARPECAST_RECEIVER:Jay-PC:51234:Desktop:Windows 11",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "prefix": "CARPECAST_RECEIVER",
+          "name": "Jay-PC",
+          "port": 51234,
+          "deviceType": "Desktop",
+          "osVersion": "Windows 11"
+        }
+      },
+      "notes": "The receiver data port is dynamic and announced; it is not the legacy 5000."
+    },
+    {
+      "id": "discovery.receiver.unicode-name",
+      "kind": "discovery.receiver",
+      "source": "windows",
+      "transport": "udp/discovery-receiver:5001",
+      "payload": "CARPECAST_RECEIVER:拾音客厅:51235:Desktop:Windows 11",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "prefix": "CARPECAST_RECEIVER",
+          "name": "拾音客厅",
+          "port": 51235,
+          "deviceType": "Desktop",
+          "osVersion": "Windows 11"
+        }
+      },
+      "notes": "Names are UTF-8 and must survive the colon-delimited encoding."
+    },
+    {
+      "id": "discovery.receiver.invalid-colon-name",
+      "kind": "discovery.receiver",
+      "source": "windows",
+      "transport": "udp/discovery-receiver:5001",
+      "payload": "CARPECAST_RECEIVER:Jay:PC:51236:Desktop:Windows 11",
+      "expect": {
+        "valid": false,
+        "error": "field-count"
+      },
+      "notes": "A name containing ':' is not representable in v1. Windows currently rejects the sender announcement; Android/macOS currently misparse this. Producers should sanitize names."
+    },
+    {
+      "id": "discovery.receiver.invalid-port-syntax",
+      "kind": "discovery.receiver",
+      "source": "windows",
+      "transport": "udp/discovery-receiver:5001",
+      "payload": "CARPECAST_RECEIVER:Jay-PC:notaport:Desktop:Windows 11",
+      "expect": {
+        "valid": false,
+        "error": "port-syntax"
+      }
+    },
+    {
+      "id": "discovery.receiver.invalid-port-range",
+      "kind": "discovery.receiver",
+      "source": "windows",
+      "transport": "udp/discovery-receiver:5001",
+      "payload": "CARPECAST_RECEIVER:Jay-PC:0:Desktop:Windows 11",
+      "expect": {
+        "valid": false,
+        "error": "port-range"
+      }
+    },
+    {
+      "id": "discovery.receiver.invalid-short",
+      "kind": "discovery.receiver",
+      "source": "windows",
+      "transport": "udp/discovery-receiver:5001",
+      "payload": "CARPECAST_RECEIVER:Jay-PC:51234:Desktop",
+      "expect": {
+        "valid": false,
+        "error": "field-count"
+      },
+      "notes": "Consumers must ignore packets with fewer than five fields; current Android/macOS fall back to defaults."
+    },
+    {
+      "id": "discovery.sender.android.phone",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:Pixel 9:50124:Phone:Android 15",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "prefix": "CARPECAST_SENDER",
+          "name": "Pixel 9",
+          "port": 50124,
+          "deviceType": "Phone",
+          "osVersion": "Android 15"
+        }
+      }
+    },
+    {
+      "id": "discovery.sender.android.tablet",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:Galaxy Tab:50126:Tablet:Android 14",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "prefix": "CARPECAST_SENDER",
+          "name": "Galaxy Tab",
+          "port": 50126,
+          "deviceType": "Tablet",
+          "osVersion": "Android 14"
+        }
+      }
+    },
+    {
+      "id": "discovery.sender.android.tv",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:Living Room TV:50127:TV:Android 12",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "prefix": "CARPECAST_SENDER",
+          "name": "Living Room TV",
+          "port": 50127,
+          "deviceType": "TV",
+          "osVersion": "Android 12"
+        }
+      }
+    },
+    {
+      "id": "discovery.sender.macos.desktop",
+      "kind": "discovery.sender",
+      "source": "macos",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:Jay's MacBook Air:50125:Desktop:macOS",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "prefix": "CARPECAST_SENDER",
+          "name": "Jay's MacBook Air",
+          "port": 50125,
+          "deviceType": "Desktop",
+          "osVersion": "macOS"
+        }
+      }
+    },
+    {
+      "id": "discovery.sender.unicode-name",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:客厅平板:50129:Tablet:Android 14",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "prefix": "CARPECAST_SENDER",
+          "name": "客厅平板",
+          "port": 50129,
+          "deviceType": "Tablet",
+          "osVersion": "Android 14"
+        }
+      }
+    },
+    {
+      "id": "discovery.sender.invalid-colon-name",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:Jay:Phone:50128:Phone:Android 15",
+      "expect": {
+        "valid": false,
+        "error": "field-count"
+      },
+      "notes": "This is the sender-side equivalent of the colon-name ambiguity."
+    },
+    {
+      "id": "discovery.sender.invalid-port-syntax",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:Pixel 9:5012a:Phone:Android 15",
+      "expect": {
+        "valid": false,
+        "error": "port-syntax"
+      }
+    },
+    {
+      "id": "discovery.sender.invalid-empty-name",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER::50124:Phone:Android 15",
+      "expect": {
+        "valid": false,
+        "error": "name-empty"
+      }
+    },
+    {
+      "id": "discovery.sender.invalid-empty-device-type",
+      "kind": "discovery.sender",
+      "source": "android",
+      "transport": "udp/discovery-sender:5003",
+      "payload": "CARPECAST_SENDER:Pixel 9:50124::Android 15",
+      "expect": {
+        "valid": false,
+        "error": "device-type-empty"
+      }
+    }
+  ]
+}

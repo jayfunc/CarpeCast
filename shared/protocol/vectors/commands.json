@@ -1,0 +1,216 @@
+{
+  "spec": "v1",
+  "kind": "commands",
+  "vectors": [
+    {
+      "id": "command.connect-request",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "CONNECT_REQUEST",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "CONNECT_REQUEST"
+        }
+      }
+    },
+    {
+      "id": "command.disconnect-request",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "DISCONNECT_REQUEST",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "DISCONNECT_REQUEST"
+        }
+      }
+    },
+    {
+      "id": "command.toggle-play",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "TOGGLE_PLAY",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "TOGGLE_PLAY"
+        }
+      }
+    },
+    {
+      "id": "command.play",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "PLAY",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "PLAY"
+        }
+      }
+    },
+    {
+      "id": "command.pause",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "PAUSE",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "PAUSE"
+        }
+      }
+    },
+    {
+      "id": "command.next",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "NEXT",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "NEXT"
+        }
+      }
+    },
+    {
+      "id": "command.prev",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "PREV",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "PREV"
+        }
+      }
+    },
+    {
+      "id": "command.seek-zero",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "SEEK:0",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "SEEK",
+          "positionMs": 0
+        }
+      }
+    },
+    {
+      "id": "command.seek-large",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "SEEK:123456789",
+      "expect": {
+        "valid": true,
+        "parsed": {
+          "name": "SEEK",
+          "positionMs": 123456789
+        }
+      }
+    },
+    {
+      "id": "command.seek-negative",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "SEEK:-1",
+      "expect": {
+        "valid": false,
+        "error": "seek"
+      }
+    },
+    {
+      "id": "command.seek-decimal",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "SEEK:12.5",
+      "expect": {
+        "valid": false,
+        "error": "seek"
+      },
+      "notes": "macOS currently tolerates fractional SEEK values; v1 defines integer milliseconds."
+    },
+    {
+      "id": "command.seek-empty",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "SEEK:",
+      "expect": {
+        "valid": false,
+        "error": "seek"
+      }
+    },
+    {
+      "id": "command.seek-leading-space",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "SEEK: 12",
+      "expect": {
+        "valid": false,
+        "error": "seek"
+      }
+    },
+    {
+      "id": "command.trailing-newline",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "NEXT\n",
+      "expect": {
+        "valid": false,
+        "error": "whitespace"
+      }
+    },
+    {
+      "id": "command.unknown-ignored",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "REWIND",
+      "expect": {
+        "valid": true,
+        "ignored": true
+      },
+      "notes": "Unknown commands are ignored by senders; they must not crash the command loop."
+    },
+    {
+      "id": "command.case-sensitive",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "next",
+      "expect": {
+        "valid": true,
+        "ignored": true
+      },
+      "notes": "Commands are case-sensitive. Lowercase is unknown."
+    },
+    {
+      "id": "command.empty",
+      "kind": "command",
+      "source": "windows",
+      "transport": "udp/command",
+      "payload": "",
+      "expect": {
+        "valid": false,
+        "error": "empty"
+      }
+    }
+  ]
+}

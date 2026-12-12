@@ -2,35 +2,17 @@ using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using CarpeCast.Models;
+using CarpeCast.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace CarpeCast.Services;
 
 public class NetworkService : INetworkService
 {
-    private sealed class AlbumArtTransfer
-    {
-        public int ChunkCount { get; }
-        public string?[] Chunks { get; }
-
-        public AlbumArtTransfer(int chunkCount)
-        {
-            ChunkCount = chunkCount;
-            Chunks = new string?[chunkCount];
-        }
-
-        public bool AddChunk(int index, string chunk)
-        {
-            Chunks[index] = chunk;
-            return Chunks.All(part => part != null);
-        }
-
-        public string GetAlbumArt() => string.Concat(Chunks!);
-    }
+    private static readonly TimeSpan AlbumArtTransferMaxAge = TimeSpan.FromSeconds(15);
 
     private readonly ISettingsService _settings;
     private readonly ILogger<NetworkService> _logger;
@@ -38,7 +20,7 @@ public class NetworkService : INetworkService
     private UdpClient? _dataClient;
     private UdpClient? _discoveryClient;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DeviceModel> _senderCache = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, AlbumArtTransfer> _albumArtTransfers = new();
+    private readonly AlbumArtAssembler _albumArtAssembler = new();
 
     public IPEndPoint? ActiveEndpoint { get; set; }
 
@@ -61,6 +43,7 @@ public class NetworkService : INetworkService
         StartBroadcastTask(_cts.Token);
         StartDataListenerTask(_cts.Token);
         StartDiscoveryListenerTask(_cts.Token);
+        StartAlbumArtCleanupTask(_cts.Token);
     }
 
     public void StopListening()
@@ -91,7 +74,8 @@ public class NetworkService : INetworkService
             {
                 if (_dataPort > 0)
                 {
-                    byte[] message = Encoding.UTF8.GetBytes($"CARPECAST_RECEIVER:{_settings.DeviceName}:{_dataPort}:Desktop:{osName}");
+                    byte[] message = Encoding.UTF8.GetBytes(
+                        DiscoveryCodec.BuildReceiverAnnounce(_settings.DeviceName, _dataPort, osName));
 
                     foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
                     {
@@ -122,6 +106,26 @@ public class NetworkService : INetworkService
         }, token);
     }
 
+    private void StartAlbumArtCleanupTask(CancellationToken token)
+    {
+        Task.Run(async () =>
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                _albumArtAssembler.Prune(DateTimeOffset.UtcNow, AlbumArtTransferMaxAge);
+            }
+        }, token);
+    }
+
     private void StartDataListenerTask(CancellationToken token)
     {
         Task.Run(async () =>
@@ -136,9 +140,17 @@ public class NetworkService : INetworkService
                     var incomingEndpoint = result.RemoteEndPoint;
 
                     string jsonString = Encoding.UTF8.GetString(result.Buffer);
-                    using var document = JsonDocument.Parse(jsonString);
+                    var parsed = MediaStateCodec.Parse(jsonString);
+                    if (!parsed.Success)
+                    {
+                        _logger.LogDebug(
+                            "Ignored media packet from {Sender}: {Error}",
+                            incomingEndpoint.Address,
+                            parsed.Error);
+                        continue;
+                    }
 
-                    if (document.RootElement.TryGetProperty("command", out var cmdProp) && cmdProp.GetString() == "DISCONNECT")
+                    if (parsed.IsDisconnect)
                     {
                         MediaStateReceived?.Invoke(this, new MediaStateReceivedEventArgs
                         {
@@ -150,66 +162,64 @@ public class NetworkService : INetworkService
                         continue;
                     }
 
-                    string? albumArt = document.RootElement.TryGetProperty("albumArt", out var artbProp)
-                        ? artbProp.GetString()
-                        : null;
-
-                    if (document.RootElement.TryGetProperty("albumArtTransferId", out var transferIdProp) &&
-                        document.RootElement.TryGetProperty("albumArtChunkIndex", out var chunkIndexProp) &&
-                        document.RootElement.TryGetProperty("albumArtChunkCount", out var chunkCountProp) &&
-                        document.RootElement.TryGetProperty("albumArtChunk", out var chunkProp))
+                    if (parsed.IsIgnored)
                     {
-                        var transferId = transferIdProp.GetString();
-                        var chunk = chunkProp.GetString();
-                        var chunkIndex = chunkIndexProp.GetInt32();
-                        var chunkCount = chunkCountProp.GetInt32();
+                        continue;
+                    }
 
-                        if (!string.IsNullOrEmpty(transferId) &&
-                            chunk != null &&
-                            chunkCount > 0 &&
-                            chunkCount <= 1_000 &&
-                            chunkIndex >= 0 &&
-                            chunkIndex < chunkCount)
+                    var packet = parsed.Packet!;
+                    if (parsed.AlbumArtError is not null)
+                    {
+                        _logger.LogWarning(
+                            "Ignored invalid album art from {Sender}: {Error}",
+                            incomingEndpoint.Address,
+                            parsed.AlbumArtError);
+                    }
+
+                    string? albumArt = packet.AlbumArt;
+                    if (packet.AlbumArtTransferId is not null)
+                    {
+                        var now = DateTimeOffset.UtcNow;
+                        var assembly = _albumArtAssembler.Add(
+                            incomingEndpoint.Address.ToString(),
+                            packet,
+                            now);
+                        if (assembly.Completed)
                         {
-                            string transferKey = $"{incomingEndpoint.Address}:{transferId}";
-                            var transfer = _albumArtTransfers.AddOrUpdate(
-                                transferKey,
-                                _ => new AlbumArtTransfer(chunkCount),
-                                (_, existing) => existing.ChunkCount == chunkCount ? existing : new AlbumArtTransfer(chunkCount));
-
-                            if (transfer.AddChunk(chunkIndex, chunk))
+                            albumArt = assembly.AlbumArt;
+                        }
+                        else
+                        {
+                            albumArt = null;
+                            if (assembly.Error is not null)
                             {
-                                albumArt = transfer.GetAlbumArt();
-                                _albumArtTransfers.TryRemove(transferKey, out _);
+                                _logger.LogWarning(
+                                    "Album art chunk transfer failed from {Sender}: {Error}",
+                                    incomingEndpoint.Address,
+                                    assembly.Error);
                             }
                         }
                     }
 
                     var state = new MediaState
                     {
-                        Title = document.RootElement.TryGetProperty("title", out var titleProp) ? titleProp.GetString() ?? "Unknown" : "Unknown",
-                        Artist = document.RootElement.TryGetProperty("artist", out var artProp) ? artProp.GetString() ?? "Unknown" : "Unknown",
-                        Album = document.RootElement.TryGetProperty("album", out var albProp) ? albProp.GetString() ?? "" : "",
+                        Title = packet.Title,
+                        Artist = packet.Artist,
+                        Album = packet.Album,
                         AlbumArtBase64 = albumArt,
-                        IsPlaying = document.RootElement.TryGetProperty("isPlaying", out var pProp) && pProp.GetBoolean(),
-                        Position = document.RootElement.TryGetProperty("position", out var posProp) ? posProp.GetDouble() : 0.0,
-                        Duration = document.RootElement.TryGetProperty("duration", out var durProp) ? durProp.GetDouble() : 0.0,
-                        RemoteDeviceName = document.RootElement.TryGetProperty("deviceName", out var dNameProp) ? dNameProp.GetString() ?? "Device" : "Device",
-                        RemoteDeviceType = document.RootElement.TryGetProperty("deviceType", out var dTypeProp) ? dTypeProp.GetString() ?? "Phone" : "Phone",
-                        RemoteOsVersion = document.RootElement.TryGetProperty("osVersion", out var osProp) ? osProp.GetString() ?? "Android" : "Android"
+                        IsPlaying = packet.IsPlaying,
+                        Position = packet.Position,
+                        Duration = packet.Duration,
+                        RemoteDeviceName = packet.DeviceName,
+                        RemoteDeviceType = packet.DeviceType,
+                        RemoteOsVersion = packet.OsVersion
                     };
-
-                    int cmdPort = 5002;
-                    if (document.RootElement.TryGetProperty("commandPort", out var cmdPortProp))
-                    {
-                        cmdPort = cmdPortProp.GetInt32();
-                    }
 
                     MediaStateReceived?.Invoke(this, new MediaStateReceivedEventArgs
                     {
                         State = state,
-                        CommandPort = cmdPort,
-                        SenderIp = result.RemoteEndPoint.Address.ToString(),
+                        CommandPort = packet.CommandPort,
+                        SenderIp = incomingEndpoint.Address.ToString(),
                         SenderEndpoint = incomingEndpoint
                     });
                 }
@@ -233,34 +243,32 @@ public class NetworkService : INetworkService
                 {
                     var result = await _discoveryClient.ReceiveAsync();
                     string message = Encoding.UTF8.GetString(result.Buffer);
-                    var parts = message.Split(':');
-                    if (parts.Length >= 5 && parts[0] == "CARPECAST_SENDER")
+                    if (!DiscoveryCodec.TryParse(
+                            message,
+                            DiscoveryCodec.SenderPrefix,
+                            out var announce,
+                            out _))
                     {
-                        string ip = result.RemoteEndPoint.Address.ToString();
-                        string name = parts[1];
-                        if (int.TryParse(parts[2], out int commandPort))
-                        {
-                            string type = parts[3];
-                            string os = parts[4];
-                            
-                            var device = new DeviceModel
-                            {
-                                IPAddress = ip,
-                                DeviceName = name,
-                                CommandPort = commandPort,
-                                DeviceType = type,
-                                OsVersion = os,
-                                LastSeen = DateTime.Now
-                            };
+                        continue;
+                    }
 
-                            bool isNew = !_senderCache.ContainsKey(ip);
-                            _senderCache[ip] = device;
+                    string ip = result.RemoteEndPoint.Address.ToString();
+                    var device = new DeviceModel
+                    {
+                        IPAddress = ip,
+                        DeviceName = announce!.Name,
+                        CommandPort = announce.Port,
+                        DeviceType = announce.DeviceType,
+                        OsVersion = announce.OsVersion,
+                        LastSeen = DateTime.Now
+                    };
 
-                            if (isNew)
-                            {
-                                SenderDiscovered?.Invoke(this, new SenderDiscoveredEventArgs { Sender = device });
-                            }
-                        }
+                    bool isNew = !_senderCache.ContainsKey(ip);
+                    _senderCache[ip] = device;
+
+                    if (isNew)
+                    {
+                        SenderDiscovered?.Invoke(this, new SenderDiscoveredEventArgs { Sender = device });
                     }
                 }
             }
@@ -297,7 +305,7 @@ public class NetworkService : INetworkService
 
     public async Task SendSeekAsync(long positionMs)
     {
-        await SendCommandAsync($"SEEK:{positionMs}");
+        await SendCommandAsync(ControlCommandCodec.BuildSeek(Math.Max(0, positionMs)));
     }
 
     public async Task SendCommandToEndpointAsync(string command, IPEndPoint endpoint)

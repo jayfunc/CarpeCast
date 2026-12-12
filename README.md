@@ -50,11 +50,12 @@ If the devices are not discovered, make sure their discovery ports match and tha
 
 | Purpose | Default port | Description |
 | --- | ---: | --- |
-| Device discovery | UDP 5001 | Broadcast by Windows and received by senders |
-| Media state | UDP 5000 | Sent from sender to Windows |
-| Playback commands | Dynamic | Sent from Windows to sender (port is assigned dynamically) |
+| Receiver discovery | UDP 5001 | Windows broadcasts its receiver details; senders listen |
+| Sender presence | UDP 5003 | Senders broadcast their command port; Windows listens |
+| Media state | Dynamic | Sent to the receiver data port announced by Windows |
+| Playback commands | Dynamic | Sent to the sender command port announced by the sender |
 
-The Windows app can change its discovery and media-data ports. The Android app can change its discovery port. Keep the discovery ports aligned on both devices.
+Windows, Android, and macOS can change both discovery ports. Keep the receiver and sender discovery ports aligned on both devices. The data and command ports are allocated per session and announced on the wire; they are not fixed.
 
 ## Development and Build
 
@@ -102,12 +103,29 @@ You can download the pre-built `CarpeCast-Mac.zip` from the [Releases](https://g
 * If the AppleScript fallback engine is triggered, macOS will prompt for automation permissions. Ensure you allow `CarpeCast` to control Music/Spotify in "System Settings -> Privacy & Security -> Automation".
 * On the first launch, you may need to allow the unsigned app to run via "Privacy & Security".
 
+### Protocol Conformance
+
+The wire protocol is documented in `shared/protocol`. Shared golden packets are
+validated by one language-neutral kit and can be consumed by each platform's
+tests:
+
+```powershell
+python tools/protocol-conformance/conformance.py check
+python tools/protocol-conformance/conformance.py loopback
+dotnet test Windows\CarpeCast.Protocol.Tests\CarpeCast.Protocol.Tests.csproj
+cd Android; gradle :app:testDebugUnitTest
+# macOS runner (runs in the macOS workflow)
+bash Mac/run-protocol-tests.sh
+```
+
 ## Project Layout
 
 ```text
 Android/    Android sender: discovers receivers, reads media sessions, and handles remote commands
 Mac/        macOS sender (Experimental): Python (Tkinter) + Swift dual-engine global media capture
 Windows/    WinUI 3 receiver: displays media state and sends playback commands
+shared/     Cross-platform wire protocol spec, schemas, and golden vectors
+tools/      Developer tooling, including the protocol conformance kit
 ```
 
 ## Notes
