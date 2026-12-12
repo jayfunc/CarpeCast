@@ -118,6 +118,9 @@ cd Android; gradle :app:testDebugUnitTest
 bash Mac/run-protocol-tests.sh
 ```
 
+The protocol workflow runs the shared kit, Windows xUnit, and Android JUnit on
+Ubuntu; the macOS workflow runs the Swift runner before building the app.
+
 ## Project Layout
 
 ```text

@@ -116,6 +116,8 @@ cd Android; gradle :app:testDebugUnitTest
 bash Mac/run-protocol-tests.sh
 ```
 
+protocol 工作流在 Ubuntu 上运行共享校验、Windows xUnit 和 Android JUnit；macOS 工作流在构建 app 前运行 Swift runner。
+
 ## 项目结构
 
 ```text

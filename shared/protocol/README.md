@@ -71,6 +71,9 @@ next step for each platform is to run the same vectors from its own test suite:
   gradle :app:testDebugUnitTest
   ```
 
+  The protocol workflow runs the same task on Ubuntu with JDK 17 and the
+  Android SDK; no emulator is required.
+
 - **macOS (done)**: `Mac/CarpeCast-Swift/Protocol.swift` contains the
   Foundation-only codec, and `NetworkManager` uses it. `Mac/ProtocolTests`
   consumes the shared vectors; the macOS workflow runs it before building the

@@ -82,7 +82,8 @@ python tools/protocol-conformance/conformance.py fake-receiver `
 - Windows consumes the vectors through `Windows/CarpeCast.Protocol.Tests`
   (`dotnet test Windows/CarpeCast.Protocol.Tests/CarpeCast.Protocol.Tests.csproj`).
 - Android consumes them through `Android/app/src/test` (`cd Android` then
-  `gradle :app:testDebugUnitTest`).
+  `gradle :app:testDebugUnitTest`); the protocol workflow runs this on Ubuntu
+  without an emulator.
 - macOS consumes them through `Mac/ProtocolTests`
   (`bash Mac/run-protocol-tests.sh`); the macOS workflow runs this before
   building the app.
