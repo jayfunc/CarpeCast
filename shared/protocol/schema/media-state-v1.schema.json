@@ -40,6 +40,10 @@
       "type": "number",
       "minimum": 0
     },
+    "playbackSpeed": {
+      "type": "number",
+      "minimum": 0
+    },
     "commandPort": {
       "type": "integer",
       "minimum": 1,

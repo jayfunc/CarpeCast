@@ -110,6 +110,19 @@ public sealed class MediaStateTests
     }
 
     [Fact]
+    public void PlaybackSpeedDefaultsToOne()
+    {
+        const string json = """
+            {"title":"夜曲","artist":"周杰伦","album":"十一月的萧邦","isPlaying":true,"position":0,"duration":0,"commandPort":50124,"deviceName":"Pixel 9","deviceType":"Phone","osVersion":"Android 15"}
+            """;
+
+        var result = MediaStateCodec.Parse(json);
+
+        Assert.True(result.Success);
+        Assert.Equal(1.0, result.Packet!.PlaybackSpeed);
+    }
+
+    [Fact]
     public void InvalidArtworkDoesNotDropMetadata()
     {
         const string json = """
@@ -171,6 +184,9 @@ public sealed class MediaStateTests
                 break;
             case "duration":
                 CompareDouble(failures, id, field, expected, packet.Duration);
+                break;
+            case "playbackSpeed":
+                CompareDouble(failures, id, field, expected, packet.PlaybackSpeed);
                 break;
             case "commandPort":
                 CompareInt(failures, id, field, expected, packet.CommandPort);

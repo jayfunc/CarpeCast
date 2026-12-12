@@ -157,6 +157,7 @@ struct MediaStatePayload {
     let isPlaying: Bool
     let positionMs: Double
     let durationMs: Double
+    let playbackSpeed: Double
     let commandPort: Int
     let deviceName: String
     let deviceType: String
@@ -167,6 +168,9 @@ struct MediaStatePayload {
 func buildMediaStateDictionary(_ payload: MediaStatePayload) -> [String: Any] {
     let position = payload.positionMs.isFinite ? max(0.0, payload.positionMs) : 0.0
     let duration = payload.durationMs.isFinite ? max(0.0, payload.durationMs) : 0.0
+    let playbackSpeed = payload.playbackSpeed.isFinite
+        ? max(0.0, payload.playbackSpeed)
+        : 0.0
 
     var dictionary: [String: Any] = [
         "title": payload.title,
@@ -175,6 +179,7 @@ func buildMediaStateDictionary(_ payload: MediaStatePayload) -> [String: Any] {
         "isPlaying": payload.isPlaying,
         "position": position,
         "duration": duration,
+        "playbackSpeed": playbackSpeed,
         "commandPort": payload.commandPort,
         "deviceName": payload.deviceName,
         "deviceType": payload.deviceType,

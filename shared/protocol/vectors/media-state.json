@@ -124,6 +124,33 @@
       "notes": "Receivers must accept fractional milliseconds even though Android currently sends Long."
     },
     {
+      "id": "media-state.android.playback-speed",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 61234,
+        "duration": 226000,
+        "playbackSpeed": 1.5,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": true,
+        "albumArt": "absent",
+        "fields": {
+          "playbackSpeed": 1.5
+        }
+      },
+      "notes": "Receivers should use playbackSpeed when extrapolating progress between packets."
+    },
+    {
       "id": "media-state.android.unknown-fields",
       "kind": "media-state",
       "source": "android",
@@ -347,6 +374,29 @@
         "isPlaying": true,
         "position": -1,
         "duration": 226000,
+        "commandPort": 50124,
+        "deviceName": "Pixel 9",
+        "deviceType": "Phone",
+        "osVersion": "Android 15"
+      },
+      "expect": {
+        "valid": false,
+        "error": "range"
+      }
+    },
+    {
+      "id": "media-state.invalid.negative-playback-speed",
+      "kind": "media-state",
+      "source": "android",
+      "transport": "udp/data",
+      "payload": {
+        "title": "夜曲",
+        "artist": "周杰伦",
+        "album": "十一月的萧邦",
+        "isPlaying": true,
+        "position": 0,
+        "duration": 0,
+        "playbackSpeed": -1.0,
         "commandPort": 50124,
         "deviceName": "Pixel 9",
         "deviceType": "Phone",

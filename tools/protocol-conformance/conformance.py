@@ -278,6 +278,13 @@ def parse_media_state_obj(obj: Any) -> dict[str, Any]:
         if value < 0:
             raise ParseError("range", f"{field} must be non-negative")
 
+    if "playbackSpeed" in obj:
+        speed = obj["playbackSpeed"]
+        if not isinstance(speed, (int, float)) or isinstance(speed, bool):
+            raise ParseError("type", "playbackSpeed must be a number")
+        if speed < 0:
+            raise ParseError("range", "playbackSpeed must be non-negative")
+
     command_port = obj["commandPort"]
     if not isinstance(command_port, int) or isinstance(command_port, bool):
         raise ParseError("type", "commandPort must be an integer")

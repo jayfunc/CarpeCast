@@ -212,6 +212,7 @@ class NetworkManager: ObservableObject {
                     isPlaying: m.isPlaying,
                     positionMs: m.position,
                     durationMs: m.duration,
+                    playbackSpeed: m.playbackSpeed,
                     commandPort: Int(self.commandPort),
                     deviceName: self.deviceName,
                     deviceType: "Desktop",

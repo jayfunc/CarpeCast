@@ -161,7 +161,8 @@ func runCommandTests(directory: URL) throws {
 func makePayload(
     positionMs: Double = 61234,
     durationMs: Double = 226000,
-    albumArtBase64: String? = nil
+    albumArtBase64: String? = nil,
+    playbackSpeed: Double = 1.0
 ) -> MediaStatePayload {
     MediaStatePayload(
         title: "夜曲",
@@ -170,6 +171,7 @@ func makePayload(
         isPlaying: true,
         positionMs: positionMs,
         durationMs: durationMs,
+        playbackSpeed: playbackSpeed,
         commandPort: 50124,
         deviceName: "Jay's MacBook Air",
         deviceType: "Desktop",
@@ -186,6 +188,10 @@ func runBuilderTests() {
     check(base["isPlaying"] as? Bool == true, "builder: isPlaying mismatch.")
     check(intValue(base["position"]) == 61234, "builder: position mismatch.")
     check(intValue(base["duration"]) == 226000, "builder: duration mismatch.")
+    check(
+        (base["playbackSpeed"] as? NSNumber)?.doubleValue == 1.0,
+        "builder: playbackSpeed mismatch."
+    )
     check(intValue(base["commandPort"]) == 50124, "builder: commandPort mismatch.")
     check(base["deviceType"] as? String == "Desktop", "builder: deviceType mismatch.")
     check(base["osVersion"] as? String == "macOS", "builder: osVersion mismatch.")
@@ -198,9 +204,21 @@ func runBuilderTests() {
     let withArt = buildMediaStateDictionary(makePayload(albumArtBase64: png1x1))
     check(withArt["albumArt"] as? String == png1x1, "builder: albumArt mismatch.")
 
-    let clamped = buildMediaStateDictionary(makePayload(positionMs: -5, durationMs: -1))
+    let clamped = buildMediaStateDictionary(
+        makePayload(positionMs: -5, durationMs: -1, playbackSpeed: -1)
+    )
     check(intValue(clamped["position"]) == 0, "builder: negative position should clamp to 0.")
     check(intValue(clamped["duration"]) == 0, "builder: negative duration should clamp to 0.")
+    check(
+        (clamped["playbackSpeed"] as? NSNumber)?.doubleValue == 0.0,
+        "builder: negative playbackSpeed should clamp to 0."
+    )
+
+    let faster = buildMediaStateDictionary(makePayload(playbackSpeed: 1.5))
+    check(
+        (faster["playbackSpeed"] as? NSNumber)?.doubleValue == 1.5,
+        "builder: playbackSpeed mismatch."
+    )
 }
 
 func runChunkTests() {

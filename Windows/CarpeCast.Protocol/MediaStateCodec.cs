@@ -10,6 +10,7 @@ public sealed record MediaStatePacket
     public bool IsPlaying { get; init; }
     public double Position { get; init; }
     public double Duration { get; init; }
+    public double PlaybackSpeed { get; init; } = 1.0;
     public int CommandPort { get; init; }
     public string DeviceName { get; init; } = string.Empty;
     public string DeviceType { get; init; } = string.Empty;
@@ -121,6 +122,21 @@ public static class MediaStateCodec
             {
                 return MediaStateParseResult.Fail(error!);
             }
+
+            var playbackSpeed = 1.0;
+            if (root.TryGetProperty("playbackSpeed", out var speedElement))
+            {
+                if (speedElement.ValueKind != JsonValueKind.Number
+                    || !speedElement.TryGetDouble(out playbackSpeed))
+                {
+                    return MediaStateParseResult.Fail("type");
+                }
+                if (playbackSpeed < 0)
+                {
+                    return MediaStateParseResult.Fail("range");
+                }
+            }
+
             if (!TryGetInt(root, "commandPort", out var commandPort, out error))
             {
                 return MediaStateParseResult.Fail(error!);
@@ -235,6 +251,7 @@ public static class MediaStateCodec
                         IsPlaying = isPlaying,
                         Position = position,
                         Duration = duration,
+                        PlaybackSpeed = playbackSpeed,
                         CommandPort = commandPort,
                         DeviceName = deviceName,
                         DeviceType = deviceType,
@@ -259,6 +276,7 @@ public static class MediaStateCodec
                     IsPlaying = isPlaying,
                     Position = position,
                     Duration = duration,
+                    PlaybackSpeed = playbackSpeed,
                     CommandPort = commandPort,
                     DeviceName = deviceName,
                     DeviceType = deviceType,

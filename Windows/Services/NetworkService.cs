@@ -210,6 +210,7 @@ public class NetworkService : INetworkService
                         IsPlaying = packet.IsPlaying,
                         Position = packet.Position,
                         Duration = packet.Duration,
+                        PlaybackSpeed = packet.PlaybackSpeed,
                         RemoteDeviceName = packet.DeviceName,
                         RemoteDeviceType = packet.DeviceType,
                         RemoteOsVersion = packet.OsVersion

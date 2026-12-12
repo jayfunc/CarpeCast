@@ -223,7 +223,8 @@ public partial class PlayerViewModel : ObservableObject
         if (hasMedia && Media.IsPlaying && Media.Duration > 0)
         {
             var elapsedMs = (DateTime.Now - _lastUpdateTime).TotalMilliseconds;
-            var estimatedPosition = _basePosition + elapsedMs;
+            var speed = Math.Max(0, Media.PlaybackSpeed);
+            var estimatedPosition = _basePosition + elapsedMs * speed;
             if (estimatedPosition > Media.Duration) estimatedPosition = Media.Duration;
 
             Media.Position = estimatedPosition;

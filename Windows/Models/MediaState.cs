@@ -26,6 +26,9 @@ public partial class MediaState : ObservableObject
     public partial double Duration { get; set; } = 0;
 
     [ObservableProperty]
+    public partial double PlaybackSpeed { get; set; } = 1.0;
+
+    [ObservableProperty]
     public partial string RemoteDeviceName { get; set; } = "Device";
 
     [ObservableProperty]

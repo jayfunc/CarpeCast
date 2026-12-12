@@ -12,6 +12,7 @@ class MediaManager: ObservableObject {
     @Published var isPlaying: Bool = false
     @Published var position: Double = 0.0
     @Published var duration: Double = 0.0
+    @Published var playbackSpeed: Double = 1.0
     @Published var albumArtBase64: String = ""
     @Published var lastFetchMethod: String = ""
     @Published var sourceBundleIdentifier: String?
@@ -83,6 +84,7 @@ class MediaManager: ObservableObject {
                 
                 let durStr = parts[5].replacingOccurrences(of: ",", with: ".")
                 self.duration = (Double(durStr) ?? 0.0) * 1000.0
+                self.playbackSpeed = 1.0
                 
                 self.albumArtBase64 = parts.count >= 8 ? parts[7] : ""
                 self.lastFetchMethod = method
@@ -114,6 +116,8 @@ class MediaManager: ObservableObject {
             
             self.position = (json["elapsedTimeNow"] as? Double ?? json["elapsedTime"] as? Double ?? 0.0) * 1000.0
             self.duration = (json["duration"] as? Double ?? 0.0) * 1000.0
+            let rate = json["playbackRate"] as? Double ?? json["rate"] as? Double ?? 1.0
+            self.playbackSpeed = (rate.isFinite && rate >= 0) ? rate : 1.0
             
             if let artwork = json["artworkData"] as? String {
                 self.albumArtBase64 = artwork
@@ -132,6 +136,7 @@ class MediaManager: ObservableObject {
         self.isPlaying = false
         self.position = 0.0
         self.duration = 0.0
+        self.playbackSpeed = 1.0
         self.albumArtBase64 = ""
         self.lastFetchMethod = ""
         self.sourceBundleIdentifier = nil
