@@ -16,15 +16,35 @@
 
     <ScrollViewer Padding="36,0" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,36" Spacing="4">
-            <TextBlock
-                x:Uid="DevicesTitle"
-                FontWeight="SemiBold"
-                Style="{ThemeResource TitleTextBlockStyle}"
-                Text="Discovered Devices" />
-            <TextBlock
-                x:Uid="DevicesDescription"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Manage the devices on your local network here" />
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock
+                        x:Uid="DevicesTitle"
+                        FontWeight="SemiBold"
+                        Style="{ThemeResource TitleTextBlockStyle}"
+                        Text="Discovered Devices" />
+                    <TextBlock
+                        x:Uid="DevicesDescription"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Manage the devices on your local network here" />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Click="AddDeviceByIpButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                        <TextBlock
+                            x:Uid="DevicesAddByIp"
+                            FontSize="12"
+                            Text="Add by IP" />
+                    </StackPanel>
+                </Button>
+            </Grid>
 
             <StackPanel
                 Margin="0,64,0,0"

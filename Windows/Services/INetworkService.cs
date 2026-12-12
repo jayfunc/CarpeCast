@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using CarpeCast.Models;
+using CarpeCast.Protocol;
 
 namespace CarpeCast.Services;
 
@@ -31,5 +32,6 @@ public interface INetworkService
     Task SendCommandAsync(string command);
     Task SendCommandToEndpointAsync(string command, System.Net.IPEndPoint endpoint);
     Task SendSeekAsync(long positionMs);
+    Task<ControlAck?> QueryControlAsync(string host, int timeoutMs = 1500, int attempts = 3);
     void DisconnectLocal();
 }

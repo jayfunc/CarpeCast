@@ -113,4 +113,57 @@ public sealed class ControlHandshakeTests
         Assert.True(result.Success);
         Assert.True(result.IsHello);
     }
+
+    [Fact]
+    public async Task ClientReturnsAckFromResponder()
+    {
+        using var server = new System.Net.Sockets.UdpClient(
+            new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        var port = ((System.Net.IPEndPoint)server.Client.LocalEndPoint!).Port;
+        var ackJson = ControlHandshakeCodec.BuildAck(
+            "sender",
+            "6c1f4f2e-6a0e-4b8e-9d9a-2f7a2f0c9b31",
+            "Pixel 9",
+            "Phone",
+            "Android 15",
+            50124,
+            new[] { "chunkedArt" });
+
+        var responder = Task.Run(async () =>
+        {
+            var request = await server.ReceiveAsync();
+            Assert.True(ControlHandshakeCodec.Parse(
+                System.Text.Encoding.UTF8.GetString(request.Buffer)).IsHello);
+            var reply = System.Text.Encoding.UTF8.GetBytes(ackJson);
+            await server.SendAsync(reply, reply.Length, request.RemoteEndPoint);
+        });
+
+        var ack = await ControlHandshakeClient.QueryAsync(
+            System.Net.IPAddress.Loopback,
+            port: port,
+            timeoutMs: 2000,
+            attempts: 1);
+
+        await responder;
+        Assert.NotNull(ack);
+        Assert.Equal("sender", ack!.Role);
+        Assert.Equal("Pixel 9", ack.Name);
+        Assert.Equal(50124, ack.Port);
+    }
+
+    [Fact]
+    public async Task ClientReturnsNullWhenNoResponder()
+    {
+        using var server = new System.Net.Sockets.UdpClient(
+            new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        var port = ((System.Net.IPEndPoint)server.Client.LocalEndPoint!).Port;
+
+        var ack = await ControlHandshakeClient.QueryAsync(
+            System.Net.IPAddress.Loopback,
+            port: port,
+            timeoutMs: 100,
+            attempts: 1);
+
+        Assert.Null(ack);
+    }
 }

@@ -70,6 +70,14 @@
   <data name="DevicesDescription.Text" xml:space="preserve"><value /></data>
   <data name="DevicesWaiting.Text" xml:space="preserve"><value>等待連線中...</value></data>
   <data name="DevicesDisconnect.Text" xml:space="preserve"><value>中斷連線</value></data>
+  <data name="DevicesAddByIp.Text" xml:space="preserve"><value>手動新增裝置</value></data>
+  <data name="AddDeviceByIpTitle" xml:space="preserve"><value>透過 IP 連線裝置</value></data>
+  <data name="AddDeviceByIpIpLabel" xml:space="preserve"><value>裝置 IP 位址</value></data>
+  <data name="AddDeviceByIpConnect" xml:space="preserve"><value>連線</value></data>
+  <data name="AddDeviceByIpCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="AddDeviceByIpInvalid" xml:space="preserve"><value>請輸入有效的 IP 位址。</value></data>
+  <data name="AddDeviceByIpUnreachable" xml:space="preserve"><value>無法連線到該裝置，請檢查 IP 位址以及裝置端是否已執行 CarpeCast。</value></data>
+  <data name="AddDeviceByIpNotSender" xml:space="preserve"><value>該裝置不是 CarpeCast 傳送端。</value></data>
   <data name="RestoreDefaultBtn.Content" xml:space="preserve"><value>恢復預設</value></data>
   <data name="RestartPromptInfoBar.Title" xml:space="preserve"><value>需要重啟</value></data>
   <data name="RestartPromptInfoBar.Message" xml:space="preserve"><value>部分設定需要在重啟應用程式後才會生效。</value></data>

@@ -360,6 +360,19 @@ public class NetworkService : INetworkService
         await SendCommandAsync(ControlCommandCodec.BuildSeek(Math.Max(0, positionMs)));
     }
 
+    public Task<ControlAck?> QueryControlAsync(
+        string host,
+        int timeoutMs = 1500,
+        int attempts = 3)
+    {
+        if (!IPAddress.TryParse(host, out var address))
+        {
+            return Task.FromResult<ControlAck?>(null);
+        }
+
+        return ControlHandshakeClient.QueryAsync(address, timeoutMs: timeoutMs, attempts: attempts);
+    }
+
     public async Task SendCommandToEndpointAsync(string command, IPEndPoint endpoint)
     {
         if (_dataClient != null)

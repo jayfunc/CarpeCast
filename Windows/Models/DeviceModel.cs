@@ -46,6 +46,8 @@ public partial class DeviceModel : ObservableObject
 
     public MediaState? LastMediaState { get; set; }
 
+    public bool IsManual { get; set; }
+
     [ObservableProperty]
     public partial bool IsConnected { get; set; } = false;
 }

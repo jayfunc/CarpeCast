@@ -109,6 +109,10 @@ public partial class DevicesViewModel : ObservableObject
             var existing = Devices.FirstOrDefault(d => d.IPAddress == e.Sender.IPAddress);
             if (existing != null)
             {
+                if (existing.IsManual)
+                {
+                    return;
+                }
                 if (ActiveDevice == existing) ActiveDevice = null;
                 Devices.Remove(existing);
                 OnPropertyChanged(nameof(NoDeviceVisibility));
@@ -128,6 +132,55 @@ public partial class DevicesViewModel : ObservableObject
                 ControlCommandCodec.BuildConnectRequest(),
                 endpoint);
         }
+    }
+
+    public async Task<string?> AddDeviceByIpAsync(string host)
+    {
+        host = host.Trim();
+        if (!System.Net.IPAddress.TryParse(host, out var address))
+        {
+            return "AddDeviceByIpInvalid";
+        }
+
+        var normalized = address.ToString();
+        var ack = await _networkService.QueryControlAsync(normalized);
+        if (ack == null)
+        {
+            return "AddDeviceByIpUnreachable";
+        }
+        if (ack.Role != "sender")
+        {
+            return "AddDeviceByIpNotSender";
+        }
+
+        var device = Devices.FirstOrDefault(d => d.IPAddress == normalized);
+        if (device == null)
+        {
+            device = new DeviceModel
+            {
+                IPAddress = normalized,
+                CommandPort = ack.Port,
+                DeviceName = ack.Name,
+                DeviceType = ack.DeviceType,
+                OsVersion = ack.OsVersion,
+                IsConnected = false,
+                IsManual = true
+            };
+            Devices.Add(device);
+            OnPropertyChanged(nameof(NoDeviceVisibility));
+            UpdateConnectedDevices();
+        }
+        else
+        {
+            device.CommandPort = ack.Port;
+            device.DeviceName = ack.Name;
+            device.DeviceType = ack.DeviceType;
+            device.OsVersion = ack.OsVersion;
+            UpdateConnectedDevices();
+        }
+
+        await ConnectToSender(device);
+        return null;
     }
 
     private void NetworkService_MediaStateReceived(object? sender, MediaStateReceivedEventArgs e)
