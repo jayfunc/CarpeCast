@@ -12,11 +12,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.ClickableText
@@ -34,21 +37,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,37 +67,42 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -108,8 +123,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -217,108 +234,46 @@ class MainActivity : AppCompatActivity() {
 
 
 @Composable
-fun CarpeCastTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-
-    MaterialTheme(
-        colorScheme = colorScheme, content = content
-    )
-}
-
-@Composable
 fun MainScreen() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddPcDialog by remember { mutableStateOf(false) }
     val navController = rememberNavController()
     val mediaState by MediaStateRepository.currentState.collectAsStateWithLifecycle()
+    val motionScheme = MaterialTheme.motionScheme
 
     NavHost(
         navController = navController, startDestination = "main", modifier = Modifier.fillMaxSize()
     ) {
         composable(
             "main",
-            enterTransition = { slideInHorizontally(initialOffsetX = { -it / 3 }) + fadeIn(tween(300)) },
-            exitTransition = { slideOutHorizontally(targetOffsetX = { -it / 3 }) + fadeOut(tween(300)) },
+            enterTransition = {
+                slideInHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    initialOffsetX = { -it / 3 }
+                ) + fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
+            },
+            exitTransition = {
+                slideOutHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    targetOffsetX = { -it / 3 }
+                ) + fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
+            },
             popEnterTransition = {
-                slideInHorizontally(initialOffsetX = { -it / 3 }) + fadeIn(
-                    tween(
-                        300
-                    )
-                )
+                slideInHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    initialOffsetX = { -it / 3 }
+                ) + fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
             },
             popExitTransition = {
-                slideOutHorizontally(targetOffsetX = { -it / 3 }) + fadeOut(
-                    tween(
-                        300
-                    )
-                )
+                slideOutHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    targetOffsetX = { -it / 3 }
+                ) + fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
             }) {
-            Scaffold(topBar = {
-                @OptIn(ExperimentalMaterial3Api::class) TopAppBar(
-                    title = {
-                        val titleRes = when (selectedTab) {
-                            0 -> R.string.nav_player
-                            1 -> R.string.nav_devices
-                            2 -> R.string.settings_title
-                            else -> R.string.app_name
-                        }
-                        Text(stringResource(titleRes))
-                    },
-                    actions = {
-                        if (selectedTab == 1) {
-                            IconButton(onClick = { showAddPcDialog = true }) {
-                                Icon(
-                                    painterResource(R.drawable.ic_add),
-                                    contentDescription = stringResource(R.string.add_pc)
-                                )
-                            }
-                        }
-                    })
-            }, bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        icon = {
-                            Icon(
-                                painterResource(R.drawable.ic_play), contentDescription = null
-                            )
-                        },
-                        label = { Text(stringResource(R.string.nav_player)) },
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 })
-                    NavigationBarItem(
-                        icon = {
-                            Icon(
-                                painterResource(R.drawable.ic_devices),
-                                contentDescription = null
-                            )
-                        },
-                        label = { Text(stringResource(R.string.nav_devices)) },
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 })
-                    NavigationBarItem(
-                        icon = {
-                            Icon(
-                                painterResource(R.drawable.ic_settings),
-                                contentDescription = null
-                            )
-                        },
-                        label = { Text(stringResource(R.string.nav_settings)) },
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 })
-                }
-            }) { innerPadding ->
+            Scaffold(
+                contentWindowInsets = WindowInsets(0),
+                containerColor = MaterialTheme.colorScheme.surface
+            ) { innerPadding ->
                 Box(
                     modifier = Modifier
                         .padding(innerPadding)
@@ -326,15 +281,23 @@ fun MainScreen() {
                 ) {
                     Crossfade(
                         targetState = selectedTab,
-                        animationSpec = tween(200),
+                        animationSpec = motionScheme.defaultEffectsSpec(),
                         label = "TabCrossfade"
                     ) { tab ->
                         when (tab) {
                             0 -> PlayerScreen(mediaState)
-                            1 -> DevicesScreen(mediaState)
+                            1 -> DevicesScreen(
+                                state = mediaState,
+                                onAddPc = { showAddPcDialog = true }
+                            )
                             2 -> SettingsScreen(onNavigateToSources = { navController.navigate("sources") })
                         }
                     }
+                    CarpeFloatingNavigationBar(
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
                 if (showAddPcDialog) {
                     AddPcDialog(onDismiss = { showAddPcDialog = false })
@@ -343,20 +306,43 @@ fun MainScreen() {
         }
         composable(
             "sources",
-            enterTransition = { slideInHorizontally(initialOffsetX = { it }) + fadeIn(tween(300)) },
-            exitTransition = { slideOutHorizontally(targetOffsetX = { it }) + fadeOut(tween(300)) },
-            popEnterTransition = { slideInHorizontally(initialOffsetX = { it }) + fadeIn(tween(300)) },
-            popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) + fadeOut(tween(300)) }) {
+            enterTransition = {
+                slideInHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    initialOffsetX = { it }
+                ) + fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
+            },
+            exitTransition = {
+                slideOutHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    targetOffsetX = { it }
+                ) + fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
+            },
+            popEnterTransition = {
+                slideInHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    initialOffsetX = { it }
+                ) + fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
+            },
+            popExitTransition = {
+                slideOutHorizontally(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    targetOffsetX = { it }
+                ) + fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
+            }) {
             AllowedSourcesScreen(onBack = { navController.popBackStack() })
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerScreen(state: MediaState) {
     val context = LocalContext.current
     val trackId = "${state.title}-${state.artist}"
+    val motionScheme = MaterialTheme.motionScheme
+    val navClearance = NavBarContentClearance +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var hasPermission by remember { mutableStateOf(true) }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -435,7 +421,8 @@ fun PlayerScreen(state: MediaState) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .padding(bottom = navClearance),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Bottom
         ) {
@@ -470,7 +457,7 @@ fun PlayerScreen(state: MediaState) {
             }
 
             Crossfade(
-                targetState = trackId, animationSpec = tween(500), label = "TrackCrossfade",
+                targetState = trackId, animationSpec = motionScheme.defaultEffectsSpec(), label = "TrackCrossfade",
                 modifier = Modifier.fillMaxWidth()
             ) { _ ->
                 Column(
@@ -522,7 +509,7 @@ fun PlayerScreen(state: MediaState) {
                     // Text Info
                     FadingMarqueeText(
                         text = state.title.ifEmpty { stringResource(R.string.no_media_playing) },
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        style = MaterialTheme.typography.headlineMediumEmphasized
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     FadingMarqueeText(
@@ -599,31 +586,54 @@ fun PlayerScreen(state: MediaState) {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { sendCommand(context, "ACTION_PREV") }, modifier = Modifier.size(56.dp)) {
-                    Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Prev", modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurface)
+                FilledTonalIconButton(
+                    onClick = { sendCommand(context, "ACTION_PREV") },
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_skip_previous),
+                        contentDescription = "Prev",
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
 
-                Surface(
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .clickable { sendCommand(context, "ACTION_PLAY_PAUSE") },
-                    shadowElevation = 8.dp
+                FilledIconButton(
+                    onClick = { sendCommand(context, "ACTION_PLAY_PAUSE") },
+                    modifier = Modifier.size(80.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    AnimatedContent(
+                        targetState = state.isPlaying,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) +
+                                scaleIn(
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    initialScale = 0.7f
+                                )) togetherWith
+                                (fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
+                                    scaleOut(
+                                        animationSpec = motionScheme.fastSpatialSpec(),
+                                        targetScale = 0.7f
+                                    ))
+                        },
+                        label = "PlayPauseIcon"
+                    ) { playing ->
                         Icon(
-                            painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                            painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
                             contentDescription = "Play/Pause",
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(40.dp)
                         )
                     }
                 }
 
-                IconButton(onClick = { sendCommand(context, "ACTION_NEXT") }, modifier = Modifier.size(56.dp)) {
-                    Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next", modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurface)
+                FilledTonalIconButton(
+                    onClick = { sendCommand(context, "ACTION_NEXT") },
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_skip_next),
+                        contentDescription = "Next",
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
             }
 
@@ -632,45 +642,66 @@ fun PlayerScreen(state: MediaState) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DevicesScreen(state: MediaState) {
+fun DevicesScreen(state: MediaState, onAddPc: () -> Unit) {
     val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
+    val density = LocalDensity.current
+    val listState = rememberLazyListState()
+    val collapseDistancePx = with(density) { TopBarCollapseDistance.toPx() }
+    val collapseFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset / collapseDistancePx)
+                    .coerceIn(0f, 1f)
+            }
+        }
+    }
+    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navClearance = NavBarContentClearance +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
         if (state.availablePcs.isEmpty()) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_desktop),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .padding(bottom = 16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                LoadingIndicator(
+                    modifier = Modifier.size(56.dp),
+                    color = MaterialTheme.colorScheme.primary
                 )
+                Spacer(modifier = Modifier.height(20.dp))
                 Text(
                     text = stringResource(R.string.waiting_for_pc),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = navClearance + 8.dp)
             ) {
-                itemsIndexed(state.availablePcs) { index, ip ->
+                item {
+                    Spacer(
+                        modifier = Modifier.height(
+                            TopBarExpandedHeight + statusBarHeight + 8.dp
+                        )
+                    )
+                }
+                itemsIndexed(state.availablePcs) { _, ip ->
                     val pcInfo = state.pcInfoMap[ip]
                     val pcName = pcInfo?.name ?: "Unknown PC"
                     val osVersion = pcInfo?.osVersion ?: "Windows"
@@ -681,35 +712,24 @@ fun DevicesScreen(state: MediaState) {
                             "Laptop", true
                         )
                     ) R.drawable.ic_laptop else if (deviceType.equals(
-                            "Phone", true
-                        )
+                            "Phone", true)
                     ) R.drawable.ic_devices else R.drawable.ic_desktop
 
-                    val position = when {
-                        state.availablePcs.size == 1 -> SettingItemPosition.Single
-                        index == 0 -> SettingItemPosition.Top
-                        index == state.availablePcs.size - 1 -> SettingItemPosition.Bottom
-                        else -> SettingItemPosition.Middle
-                    }
-                    val shape = when (position) {
-                        SettingItemPosition.Top -> RoundedCornerShape(
-                            topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp
-                        )
-
-                        SettingItemPosition.Middle -> RoundedCornerShape(4.dp)
-                        SettingItemPosition.Bottom -> RoundedCornerShape(
-                            topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp
-                        )
-
-                        SettingItemPosition.Single -> RoundedCornerShape(24.dp)
-                    }
+                    val shape = MaterialTheme.shapes.extraLarge
+                    val containerColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        animationSpec = motionScheme.defaultEffectsSpec(),
+                        label = "DeviceCardColor"
+                    )
 
                     Card(
-                        shape = shape, colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(
-                                alpha = 0.5f
-                            )
-                        ), modifier = Modifier
+                        shape = shape,
+                        colors = CardDefaults.cardColors(containerColor = containerColor),
+                        modifier = Modifier
                             .fillMaxWidth()
                             .clip(shape)
                             .clickable {
@@ -724,7 +744,7 @@ fun DevicesScreen(state: MediaState) {
                             }) {
                         Row(
                             modifier = Modifier
-                                .padding(16.dp)
+                                .padding(20.dp)
                                 .fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -732,9 +752,13 @@ fun DevicesScreen(state: MediaState) {
                                 painter = painterResource(id = iconRes),
                                 contentDescription = null,
                                 modifier = Modifier
-                                    .padding(start = 8.dp, end = 8.dp)
-                                    .size(24.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    .padding(start = 4.dp, end = 8.dp)
+                                    .size(28.dp),
+                                tint = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
 
                             Column(
@@ -742,27 +766,36 @@ fun DevicesScreen(state: MediaState) {
                                     .weight(1f)
                                     .padding(horizontal = 16.dp)
                             ) {
-                                Text(text = pcName, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = pcName,
+                                    style = MaterialTheme.typography.titleMediumEmphasized
+                                )
                                 Text(
                                     text = "${getLocalizedDeviceType(deviceType)} • $osVersion • $ip",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                             }
 
                             if (isSelected) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = {
                                         val intent =
                                             Intent(context, MediaSyncService::class.java).apply {
                                                 action = "ACTION_DISCONNECT_PC"
                                             }
                                         context.startService(intent)
-                                    }) {
-                                    Text(
-                                        stringResource(R.string.disconnect),
-                                        color = MaterialTheme.colorScheme.error
+                                    },
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
                                     )
+                                ) {
+                                    Text(stringResource(R.string.disconnect))
                                 }
                             }
                         }
@@ -770,10 +803,22 @@ fun DevicesScreen(state: MediaState) {
                 }
             }
         }
+        CollapsibleTopBar(
+            title = stringResource(R.string.nav_devices),
+            collapseFraction = collapseFraction,
+            actions = {
+                FilledTonalIconButton(onClick = onAddPc) {
+                    Icon(
+                        painterResource(R.drawable.ic_add),
+                        contentDescription = stringResource(R.string.add_pc)
+                    )
+                }
+            }
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(onNavigateToSources: () -> Unit) {
     val context = LocalContext.current
@@ -804,17 +849,30 @@ fun SettingsScreen(onNavigateToSources: () -> Unit) {
     var showDiscoveryPortDialog by remember { mutableStateOf(false) }
     var showSenderDiscoveryPortDialog by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.Top
-    ) {
-        Spacer(modifier = Modifier.height(32.dp))
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val collapseDistancePx = with(density) { TopBarCollapseDistance.toPx() }
+    val collapseFraction = (scrollState.value / collapseDistancePx).coerceIn(0f, 1f)
+    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navClearance = NavBarContentClearance +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.Top
         ) {
+            Spacer(
+                modifier = Modifier.height(
+                    TopBarExpandedHeight + statusBarHeight + 8.dp
+                )
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_app_logo),
                 contentDescription = null,
@@ -878,17 +936,35 @@ fun SettingsScreen(onNavigateToSources: () -> Unit) {
             ) { themeExpanded = true }
 
             if (themeExpanded) {
-                SelectionDialog(
-                    title = stringResource(R.string.settings_theme),
-                    options = themeOptions,
-                    selectedValue = currentTheme,
-                    onDismiss = { themeExpanded = false },
-                    onSelect = { selected ->
-                        prefs.edit().putInt("theme_mode", selected).apply()
-                        currentTheme = selected
-                        AppCompatDelegate.setDefaultNightMode(selected)
-                        themeExpanded = false
-                    })
+                AlertDialog(
+                    onDismissRequest = { themeExpanded = false },
+                    title = { Text(stringResource(R.string.settings_theme)) },
+                    text = {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            themeOptions.forEachIndexed { index, (label, mode) ->
+                                SegmentedButton(
+                                    selected = currentTheme == mode,
+                                    onClick = {
+                                        prefs.edit().putInt("theme_mode", mode).apply()
+                                        currentTheme = mode
+                                        AppCompatDelegate.setDefaultNightMode(mode)
+                                        themeExpanded = false
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = themeOptions.size
+                                    ),
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { themeExpanded = false }) {
+                            Text(stringResource(android.R.string.cancel))
+                        }
+                    }
+                )
             }
 
             var langExpanded by remember { mutableStateOf(false) }
@@ -1116,7 +1192,12 @@ fun SettingsScreen(onNavigateToSources: () -> Unit) {
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(navClearance + 8.dp))
+    }
+        CollapsibleTopBar(
+            title = stringResource(R.string.settings_title),
+            collapseFraction = collapseFraction
+        )
     }
 
     if (showNameDialog) {
@@ -1308,28 +1389,33 @@ fun SettingItem(
     onClick: () -> Unit
 ) {
     val subtitle = if (value != null && desc != null) "$value\n$desc" else value ?: desc
+    val outer = MaterialTheme.shapes.extraLarge
+    val inner = MaterialTheme.shapes.small
     val shape = when (position) {
         SettingItemPosition.Top -> RoundedCornerShape(
-            topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp
+            topStart = outer.topStart, topEnd = outer.topEnd,
+            bottomStart = inner.bottomStart, bottomEnd = inner.bottomEnd
         )
 
-        SettingItemPosition.Middle -> RoundedCornerShape(4.dp)
+        SettingItemPosition.Middle -> inner
         SettingItemPosition.Bottom -> RoundedCornerShape(
-            topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp
+            topStart = inner.topStart, topEnd = inner.topEnd,
+            bottomStart = outer.bottomStart, bottomEnd = outer.bottomEnd
         )
 
-        SettingItemPosition.Single -> RoundedCornerShape(24.dp)
+        SettingItemPosition.Single -> outer
     }
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .clickable { onClick() }) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(text = title, style = MaterialTheme.typography.titleMedium) },
+            verticalAlignment = Alignment.CenterVertically,
+            content = { Text(text = title, style = MaterialTheme.typography.titleMedium) },
             supportingContent = if (subtitle != null) {
                 {
                     Text(
@@ -1462,7 +1548,7 @@ fun AllowedSourcesScreen(onBack: () -> Unit) {
                                 .fillMaxWidth()
                                 .padding(end = 8.dp),
                             textStyle = MaterialTheme.typography.bodyLarge,
-                            colors = TextFieldDefaults.outlinedTextFieldColors(
+                            colors = OutlinedTextFieldDefaults.colors(
                                 unfocusedBorderColor = Color.Transparent,
                                 focusedBorderColor = Color.Transparent
                             )
@@ -1620,6 +1706,7 @@ fun AllowedSourcesScreen(onBack: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AddPcDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -1628,31 +1715,64 @@ fun AddPcDialog(onDismiss: () -> Unit) {
     var connecting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    fun submit() {
+        if (connecting || ip.isBlank()) return
+        connecting = true
+        error = null
+        scope.launch {
+            val ack = withContext(Dispatchers.IO) { ControlClient.query(ip) }
+            connecting = false
+            if (ack == null) {
+                error = context.getString(R.string.add_pc_failed)
+            } else if (ack.role != "receiver") {
+                error = context.getString(R.string.add_pc_not_receiver)
+            } else {
+                context.startService(
+                    Intent(context, MediaSyncService::class.java).apply {
+                        action = "ACTION_ADD_PC"
+                        putExtra("ip", ip)
+                        putExtra("port", ack.port)
+                        putExtra("name", ack.name)
+                        putExtra("type", ack.deviceType)
+                        putExtra("os", ack.osVersion)
+                        putExtra("deviceId", ack.deviceId)
+                    }
+                )
+                onDismiss()
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!connecting) onDismiss() },
         title = { Text(stringResource(R.string.add_pc_title)) },
         text = {
             Column {
-                OutlinedTextField(
+                CarpeTextField(
                     value = ip,
                     onValueChange = {
                         ip = it.trim()
                         error = null
                     },
-                    singleLine = true,
+                    label = stringResource(R.string.add_pc_ip_label),
+                    placeholder = "192.168.1.100",
                     enabled = !connecting,
-                    label = { Text(stringResource(R.string.add_pc_ip_label)) },
-                    placeholder = { Text("192.168.1.100") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                    leadingIconRes = R.drawable.ic_desktop,
+                    isError = error != null,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Go
+                    ),
+                    keyboardActions = KeyboardActions(onGo = { submit() })
                 )
                 if (connecting) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(top = 12.dp)
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp
+                        LoadingIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -1675,32 +1795,7 @@ fun AddPcDialog(onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(
                 enabled = !connecting && ip.isNotBlank(),
-                onClick = {
-                    connecting = true
-                    error = null
-                    scope.launch {
-                        val ack = withContext(Dispatchers.IO) { ControlClient.query(ip) }
-                        connecting = false
-                        if (ack == null) {
-                            error = context.getString(R.string.add_pc_failed)
-                        } else if (ack.role != "receiver") {
-                            error = context.getString(R.string.add_pc_not_receiver)
-                        } else {
-                            context.startService(
-                                Intent(context, MediaSyncService::class.java).apply {
-                                    action = "ACTION_ADD_PC"
-                                    putExtra("ip", ip)
-                                    putExtra("port", ack.port)
-                                    putExtra("name", ack.name)
-                                    putExtra("type", ack.deviceType)
-                                    putExtra("os", ack.osVersion)
-                                    putExtra("deviceId", ack.deviceId)
-                                }
-                            )
-                            onDismiss()
-                        }
-                    }
-                }
+                onClick = { submit() }
             ) {
                 Text(stringResource(R.string.connect))
             }
@@ -1729,11 +1824,14 @@ fun InputDialog(
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(
+                CarpeTextField(
                     value = text,
                     onValueChange = { text = it },
-                    singleLine = true,
-                    keyboardOptions = if (isNumber) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default
+                    keyboardOptions = if (isNumber) {
+                        KeyboardOptions(keyboardType = KeyboardType.Number)
+                    } else {
+                        KeyboardOptions.Default
+                    }
                 )
                 if (defaultValue != null) {
                     TextButton(
