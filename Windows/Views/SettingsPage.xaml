@@ -119,6 +119,20 @@
             </tk:SettingsCard>
 
             <TextBlock x:Uid="SettingsGroupStartup" Margin="0,24,0,8" Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Startup" />
+            <tk:SettingsCard>
+                <tk:SettingsCard.HeaderIcon>
+                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7E8;" />
+                </tk:SettingsCard.HeaderIcon>
+                <tk:SettingsCard.Header>
+                    <TextBlock x:Uid="StartWithWindowsLabel" Text="Start with Windows" />
+                </tk:SettingsCard.Header>
+                <tk:SettingsCard.Description>
+                    <TextBlock x:Uid="StartWithWindowsDesc" Text="Launch CarpeCast when you sign in to Windows." />
+                </tk:SettingsCard.Description>
+                <ToggleSwitch
+                    IsEnabled="{x:Bind ViewModel.IsStartupAvailable, Mode=OneWay}"
+                    IsOn="{x:Bind ViewModel.StartWithWindows, Mode=TwoWay}" />
+            </tk:SettingsCard>
             <tk:SettingsCard x:Uid="ShowOnStartupCard">
                 <tk:SettingsCard.HeaderIcon>
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7E8;" />

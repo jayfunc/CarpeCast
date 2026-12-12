@@ -67,6 +67,81 @@ public partial class SettingsViewModel : ObservableObject
     public partial bool ShowOnStartup { get; set; }
 
     [ObservableProperty]
+    public partial bool StartWithWindows { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsStartupAvailable { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsStartupBlocked { get; set; }
+
+    private Windows.ApplicationModel.StartupTask? _startupTask;
+    private bool _isStartupInitialized;
+    private bool _isApplyingStartup;
+
+    public async System.Threading.Tasks.Task LoadStartupStateAsync()
+    {
+        try
+        {
+            _startupTask = await Windows.ApplicationModel.StartupTask.GetAsync("CarpeCastStartup");
+            IsStartupBlocked = _startupTask.State is
+                Windows.ApplicationModel.StartupTaskState.DisabledByUser or
+                Windows.ApplicationModel.StartupTaskState.DisabledByPolicy;
+            IsStartupAvailable = _startupTask.State !=
+                Windows.ApplicationModel.StartupTaskState.DisabledByPolicy;
+            StartWithWindows = _startupTask.State ==
+                Windows.ApplicationModel.StartupTaskState.Enabled;
+            _isStartupInitialized = true;
+        }
+        catch
+        {
+            IsStartupAvailable = false;
+        }
+    }
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (!_isStartupInitialized || _isApplyingStartup || _startupTask == null)
+        {
+            return;
+        }
+
+        _ = ApplyStartupStateAsync(value);
+    }
+
+    private async System.Threading.Tasks.Task ApplyStartupStateAsync(bool enable)
+    {
+        _isApplyingStartup = true;
+        try
+        {
+            if (enable)
+            {
+                var state = await _startupTask!.RequestEnableAsync();
+                IsStartupBlocked = state is
+                    Windows.ApplicationModel.StartupTaskState.DisabledByUser or
+                    Windows.ApplicationModel.StartupTaskState.DisabledByPolicy;
+                IsStartupAvailable = state !=
+                    Windows.ApplicationModel.StartupTaskState.DisabledByPolicy;
+                StartWithWindows = state ==
+                    Windows.ApplicationModel.StartupTaskState.Enabled;
+            }
+            else
+            {
+                _startupTask!.Disable();
+                StartWithWindows = false;
+            }
+        }
+        catch
+        {
+            StartWithWindows = false;
+        }
+        finally
+        {
+            _isApplyingStartup = false;
+        }
+    }
+
+    [ObservableProperty]
     public partial bool IsRestartRequired { get; set; }
 
     public string VersionPrefix

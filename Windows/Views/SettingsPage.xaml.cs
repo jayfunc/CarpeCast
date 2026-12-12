@@ -12,5 +12,6 @@ public sealed partial class SettingsPage : Page
     {
         ViewModel = App.Current.Services.GetRequiredService<SettingsViewModel>();
         this.InitializeComponent();
+        Loaded += async (_, _) => await ViewModel.LoadStartupStateAsync();
     }
 }
