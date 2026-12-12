@@ -29,10 +29,11 @@ silently. Use `--quiet` for failures only.
 Starts a reference receiver and sender on loopback ports and verifies:
 
 1. Both sides discover each other.
-2. `CONNECT_REQUEST` starts the state stream.
-3. Artwork is split into out-of-order chunks and reassembled.
-4. `NEXT` and `SEEK:1234` reach the sender.
-5. `DISCONNECT_REQUEST` produces the JSON disconnect notification.
+2. Both answer the control `HELLO` on their control ports.
+3. `CONNECT_REQUEST` starts the state stream.
+4. Artwork is split into out-of-order chunks and reassembled.
+5. `NEXT` and `SEEK:1234` reach the sender.
+6. `DISCONNECT_REQUEST` produces the JSON disconnect notification.
 
 This is the CI self-test. It tests the kit, not the native apps.
 
@@ -45,12 +46,17 @@ python tools/protocol-conformance/conformance.py probe-control 192.168.1.100
 ```
 
 A valid response reports role, deviceId, name, and the peer's dynamic data or
-command port. This is the same handshake the manual-IP UI will use.
+command port. This is the same handshake the apps' **Add by IP** dialogs use:
+the Android and macOS senders look for a `receiver`, and the Windows receiver
+looks for a `sender`.
 
 ## Test a real app
 
-The fake endpoints speak the same protocol as the kit. They are useful when
-changing `NetworkService.kt` / `NetworkService.cs` / `NetworkManager.swift`.
+The fake endpoints speak the same protocol as the kit and answer the control
+`HELLO` on UDP 5004, so they can also test the manual-IP flow. Use
+`--control-port 0` to disable the responder or a different port to avoid a
+conflict with a running app. They are useful when changing `NetworkService.kt` /
+`NetworkService.cs` / `NetworkManager.swift`.
 
 ### Fake sender → real Windows receiver
 

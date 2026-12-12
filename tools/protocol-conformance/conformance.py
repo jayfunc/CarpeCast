@@ -31,6 +31,7 @@ VECTOR_DIR = PROTOCOL_DIR / "vectors"
 
 RECEIVER_PREFIX = "CARPECAST_RECEIVER"
 SENDER_PREFIX = "CARPECAST_SENDER"
+CONTROL_PORT = 5004
 ANNOUNCE_FIELDS = ["prefix", "name", "port", "deviceType", "osVersion"]
 REQUIRED_STATE_FIELDS = [
     "title",
@@ -549,6 +550,82 @@ def parse_control(obj: Any) -> dict[str, Any]:
     }
 
 
+def build_control_ack(
+    role: str,
+    device_id: str,
+    name: str,
+    device_type: str,
+    os_version: str,
+    port: int,
+    caps: list[str],
+) -> dict[str, Any]:
+    return {
+        "type": "HELLO_ACK",
+        "v": 1,
+        "role": role,
+        "deviceId": device_id,
+        "name": name,
+        "deviceType": device_type,
+        "osVersion": os_version,
+        "port": port,
+        "caps": caps,
+    }
+
+
+def control_responder_loop(
+    sock: socket.socket,
+    stop_event: threading.Event,
+    ack: dict[str, Any],
+) -> None:
+    while not stop_event.is_set():
+        try:
+            raw, addr = sock.recvfrom(65535)
+        except socket.timeout:
+            continue
+        except OSError:
+            return
+        try:
+            parsed = parse_control(json.loads(raw.decode("utf-8")))
+        except (ValueError, ParseError):
+            continue
+        if parsed.get("type") != "HELLO":
+            continue
+        try:
+            sock.sendto(json.dumps(ack).encode("utf-8"), addr)
+        except OSError:
+            if stop_event.is_set():
+                return
+
+
+def request_control_ack(
+    host: str,
+    port: int,
+    timeout: float = 2.0,
+    attempts: int = 3,
+) -> tuple[dict[str, Any], tuple[str, int]] | None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(timeout)
+    payload = json_bytes({"type": "HELLO", "v": 1})
+    try:
+        for _ in range(attempts):
+            try:
+                sock.sendto(payload, (host, port))
+                raw, addr = sock.recvfrom(65535)
+            except socket.timeout:
+                continue
+            except OSError:
+                continue
+            try:
+                parsed = parse_control(json.loads(raw.decode("utf-8")))
+            except (ValueError, ParseError):
+                continue
+            if parsed.get("type") == "HELLO_ACK":
+                return parsed, addr
+    finally:
+        sock.close()
+    return None
+
+
 def check_control_vector(vector: dict[str, Any], schemas: dict[str, Any]) -> str | None:
     expected = vector["expect"]
     try:
@@ -739,6 +816,22 @@ def find_free_udp_port(host: str = "127.0.0.1") -> int:
         sock.close()
 
 
+def open_control_socket(bind_host: str, port: int) -> socket.socket | None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(0.5)
+    try:
+        sock.bind((bind_host, port))
+    except OSError as exc:
+        sock.close()
+        print(
+            f"warning: control port {port} unavailable ({exc}); "
+            "manual connections will not work",
+            file=sys.stderr,
+        )
+        return None
+    return sock
+
+
 class ReceiverNode:
     """Reference receiver: announces, accepts media state, sends commands."""
 
@@ -752,6 +845,7 @@ class ReceiverNode:
         announce_interval: float = 0.2,
         on_state: Callable[[dict[str, Any]], None] | None = None,
         on_sender: Callable[[dict[str, Any]], None] | None = None,
+        control_port: int | None = None,
     ):
         self.name = name
         self.discovery_port = discovery_port
@@ -761,6 +855,7 @@ class ReceiverNode:
         self.announce_interval = announce_interval
         self.on_state = on_state
         self.on_sender = on_sender
+        self.control_port = control_port
 
         self.stop_event = threading.Event()
         self.lock = threading.RLock()
@@ -775,6 +870,8 @@ class ReceiverNode:
         self.data_sock: socket.socket | None = None
         self.sender_sock: socket.socket | None = None
         self.announce_sock: socket.socket | None = None
+        self.control_sock: socket.socket | None = None
+        self.device_id = str(uuid.uuid4())
         self.data_port = 0
 
     def start(self) -> None:
@@ -796,12 +893,36 @@ class ReceiverNode:
             threading.Thread(target=self._sender_loop, daemon=True),
             threading.Thread(target=self._data_loop, daemon=True),
         ]
+        if self.control_port:
+            self.control_sock = open_control_socket(self.bind_host, self.control_port)
+            if self.control_sock is not None:
+                ack = build_control_ack(
+                    "receiver",
+                    self.device_id,
+                    self.name,
+                    "Desktop",
+                    "Windows 11",
+                    self.data_port,
+                    ["playbackSpeed", "chunkedArt", "seek"],
+                )
+                self.threads.append(
+                    threading.Thread(
+                        target=control_responder_loop,
+                        args=(self.control_sock, self.stop_event, ack),
+                        daemon=True,
+                    )
+                )
         for thread in self.threads:
             thread.start()
 
     def stop(self) -> None:
         self.stop_event.set()
-        for sock in (self.data_sock, self.sender_sock, self.announce_sock):
+        for sock in (
+            self.data_sock,
+            self.sender_sock,
+            self.announce_sock,
+            self.control_sock,
+        ):
             if sock is not None:
                 try:
                     sock.close()
@@ -1000,6 +1121,7 @@ class SenderNode:
         chunk_size: int = 1000,
         chunk_order: list[int] | str = "sequential",
         on_command: Callable[[str], None] | None = None,
+        control_port: int | None = None,
     ):
         self.name = name
         self.device_type = device_type
@@ -1015,6 +1137,7 @@ class SenderNode:
         self.chunk_size = chunk_size
         self.chunk_order = chunk_order
         self.on_command = on_command
+        self.control_port = control_port
 
         self.stop_event = threading.Event()
         self.lock = threading.Lock()
@@ -1029,6 +1152,8 @@ class SenderNode:
         self.discovery_sock: socket.socket | None = None
         self.announce_sock: socket.socket | None = None
         self.data_sock: socket.socket | None = None
+        self.control_sock: socket.socket | None = None
+        self.device_id = str(uuid.uuid4())
         self.command_port = 0
 
     def start(self) -> None:
@@ -1053,12 +1178,37 @@ class SenderNode:
             threading.Thread(target=self._command_loop, daemon=True),
             threading.Thread(target=self._state_loop, daemon=True),
         ]
+        if self.control_port:
+            self.control_sock = open_control_socket(self.bind_host, self.control_port)
+            if self.control_sock is not None:
+                ack = build_control_ack(
+                    "sender",
+                    self.device_id,
+                    self.name,
+                    self.device_type,
+                    self.os_version,
+                    self.command_port,
+                    ["playbackSpeed", "chunkedArt"],
+                )
+                self.threads.append(
+                    threading.Thread(
+                        target=control_responder_loop,
+                        args=(self.control_sock, self.stop_event, ack),
+                        daemon=True,
+                    )
+                )
         for thread in self.threads:
             thread.start()
 
     def stop(self) -> None:
         self.stop_event.set()
-        for sock in (self.command_sock, self.discovery_sock, self.announce_sock, self.data_sock):
+        for sock in (
+            self.command_sock,
+            self.discovery_sock,
+            self.announce_sock,
+            self.data_sock,
+            self.control_sock,
+        ):
             if sock is not None:
                 try:
                     sock.close()
@@ -1246,12 +1396,17 @@ def cmd_loopback(args: argparse.Namespace) -> int:
 
     receiver: ReceiverNode | None = None
     sender: SenderNode | None = None
+    receiver_control_port = find_free_udp_port()
+    sender_control_port = find_free_udp_port()
+    while sender_control_port == receiver_control_port:
+        sender_control_port = find_free_udp_port()
     try:
         receiver = ReceiverNode(
             name="Loopback-PC",
             discovery_port=discovery_port,
             sender_discovery_port=sender_discovery_port,
             announce_interval=0.1,
+            control_port=receiver_control_port,
         )
         sender = SenderNode(
             name="Loopback-Phone",
@@ -1265,11 +1420,26 @@ def cmd_loopback(args: argparse.Namespace) -> int:
             art=PNG_1X1,
             chunk_size=32,
             chunk_order=[2, 0, 1],
+            control_port=sender_control_port,
         )
         receiver.start()
         sender.start()
 
         print(f"loopback: discovery={discovery_port} sender={sender_discovery_port}")
+
+        receiver_control = request_control_ack(
+            "127.0.0.1", receiver_control_port, timeout=args.timeout
+        )
+        assert receiver_control is not None, "receiver did not answer HELLO"
+        assert receiver_control[0]["role"] == "receiver", "receiver role mismatch"
+        assert receiver_control[0]["port"] == receiver.data_port, "receiver data port mismatch"
+        sender_control = request_control_ack(
+            "127.0.0.1", sender_control_port, timeout=args.timeout
+        )
+        assert sender_control is not None, "sender did not answer HELLO"
+        assert sender_control[0]["role"] == "sender", "sender role mismatch"
+        assert sender_control[0]["port"] == sender.command_port, "sender command port mismatch"
+        print("loopback: control handshake answered")
 
         seen = receiver.wait_for_sender(args.timeout)
         assert seen is not None, "receiver did not discover the sender"
@@ -1316,6 +1486,7 @@ def cmd_fake_receiver(args: argparse.Namespace) -> int:
         bind_host=args.bind,
         announce_host=args.announce_host,
         announce_interval=args.interval,
+        control_port=args.control_port or None,
     )
     commands_to_send = list(args.send)
     sent_commands = False
@@ -1362,7 +1533,8 @@ def cmd_fake_receiver(args: argparse.Namespace) -> int:
     receiver.start()
     print(
         f"fake-receiver: name={args.name} discovery={args.discovery_port} "
-        f"senderDiscovery={args.sender_discovery_port} dataPort={receiver.data_port}"
+        f"senderDiscovery={args.sender_discovery_port} dataPort={receiver.data_port} "
+        f"controlPort={args.control_port}"
     )
     print("fake-receiver: waiting for sender announcements (Ctrl+C to stop)")
 
@@ -1401,10 +1573,12 @@ def cmd_fake_sender(args: argparse.Namespace) -> int:
         art=art,
         chunk_size=args.chunk_size,
         on_command=lambda command: print(f"fake-sender: command {command!r}"),
+        control_port=args.control_port or None,
     )
     sender.start()
     print(
         f"fake-sender: name={args.name} commandPort={sender.command_port} "
+        f"controlPort={args.control_port} "
         f"announcing to {args.announce_host}:{args.sender_discovery_port}"
     )
     print("fake-sender: waiting for a receiver (Ctrl+C to stop)")
@@ -1492,6 +1666,12 @@ def build_parser() -> argparse.ArgumentParser:
     fake_receiver.add_argument("--bind", default="0.0.0.0")
     fake_receiver.add_argument("--announce-host", default="255.255.255.255")
     fake_receiver.add_argument("--interval", type=float, default=2.0)
+    fake_receiver.add_argument(
+        "--control-port",
+        type=int,
+        default=CONTROL_PORT,
+        help="UDP port for the HELLO handshake; 0 disables it",
+    )
     fake_receiver.add_argument("--connect", choices=["auto", "none"], default="auto")
     fake_receiver.add_argument(
         "--send",
@@ -1511,6 +1691,12 @@ def build_parser() -> argparse.ArgumentParser:
     fake_sender.add_argument("--bind", default="0.0.0.0")
     fake_sender.add_argument("--announce-host", default="255.255.255.255")
     fake_sender.add_argument("--interval", type=float, default=1.0)
+    fake_sender.add_argument(
+        "--control-port",
+        type=int,
+        default=CONTROL_PORT,
+        help="UDP port for the HELLO handshake; 0 disables it",
+    )
     fake_sender.add_argument("--state-interval", type=float, default=1.0)
     fake_sender.add_argument("--chunk-size", type=int, default=1000)
     fake_sender.add_argument("--no-art", action="store_true")
