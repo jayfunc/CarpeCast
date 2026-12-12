@@ -6,3 +6,16 @@ fun isConnectionAlive(lastSeenMs: Long?, nowMs: Long, timeoutMs: Long): Boolean 
     }
     return nowMs - lastSeenMs <= timeoutMs
 }
+
+fun shouldResyncTarget(
+    lastSeenMs: Long?,
+    lastAttemptMs: Long,
+    nowMs: Long,
+    silenceMs: Long = 8_000L,
+    retryMs: Long = 8_000L,
+): Boolean {
+    if (nowMs - lastAttemptMs < retryMs) {
+        return false
+    }
+    return lastSeenMs == null || nowMs - lastSeenMs > silenceMs
+}

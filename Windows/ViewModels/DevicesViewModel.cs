@@ -227,6 +227,9 @@ public partial class DevicesViewModel : ObservableObject
                 if (ConnectedDevices.Count == 1 && _networkService.ActiveEndpoint == null)
                 {
                     ActiveDevice = newDevice;
+                    // Remember sender-initiated sessions so a receiver restart can
+                    // re-send CONNECT_REQUEST once the sender is discovered again.
+                    TargetConnectedDeviceIP = newDevice.IPAddress;
                 }
             }
             else
@@ -247,6 +250,7 @@ public partial class DevicesViewModel : ObservableObject
                 else if (ActiveDevice == null) 
                 {
                     ActiveDevice = existingDevice;
+                    TargetConnectedDeviceIP = existingDevice.IPAddress;
                 }
             }
         });

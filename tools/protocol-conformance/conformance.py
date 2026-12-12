@@ -846,6 +846,7 @@ class ReceiverNode:
         on_state: Callable[[dict[str, Any]], None] | None = None,
         on_sender: Callable[[dict[str, Any]], None] | None = None,
         control_port: int | None = None,
+        device_id: str | None = None,
     ):
         self.name = name
         self.discovery_port = discovery_port
@@ -871,7 +872,7 @@ class ReceiverNode:
         self.sender_sock: socket.socket | None = None
         self.announce_sock: socket.socket | None = None
         self.control_sock: socket.socket | None = None
-        self.device_id = str(uuid.uuid4())
+        self.device_id = device_id or str(uuid.uuid4())
         self.data_port = 0
 
     def start(self) -> None:
@@ -1487,6 +1488,7 @@ def cmd_fake_receiver(args: argparse.Namespace) -> int:
         announce_host=args.announce_host,
         announce_interval=args.interval,
         control_port=args.control_port or None,
+        device_id=args.device_id or None,
     )
     commands_to_send = list(args.send)
     sent_commands = False
@@ -1671,6 +1673,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=CONTROL_PORT,
         help="UDP port for the HELLO handshake; 0 disables it",
+    )
+    fake_receiver.add_argument(
+        "--device-id",
+        default="",
+        help="Stable deviceId returned in HELLO_ACK (default: random)",
     )
     fake_receiver.add_argument("--connect", choices=["auto", "none"], default="auto")
     fake_receiver.add_argument(

@@ -67,6 +67,10 @@ class MediaSyncService : NotificationListenerService() {
     private var lastNotificationOnline: Boolean? = null
     private var lastNotificationName: String? = null
     private var lastNotificationHasTarget: Boolean? = null
+    private val resyncInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Volatile
+    private var lastResyncAttemptMs = 0L
 
     // Album art caching: only compress + send when track changes
     private var lastSentTrackKey: String = ""
@@ -87,6 +91,9 @@ class MediaSyncService : NotificationListenerService() {
         private const val CHANNEL_ID = "carpecast_bg_sync"
         private const val TARGET_PC_OFFLINE_TIMEOUT_MS = 10_000L
         private const val CONTROL_PORT = 5004
+        private const val TARGET_RESYNC_SILENCE_MS = 8_000L
+        private const val TARGET_RESYNC_RETRY_MS = 8_000L
+        private const val TARGET_RESYNC_TIMEOUT_MS = 800
     }
 
     // When screen turns on, blast 3 rapid packets so Windows reconnects within milliseconds
@@ -671,6 +678,7 @@ class MediaSyncService : NotificationListenerService() {
                             pcInfoMap.toMap()
                         )
                     }
+                    maybeResyncTarget(now)
                 }
             } catch (e: Exception) {
             }
@@ -809,6 +817,70 @@ class MediaSyncService : NotificationListenerService() {
 
     }
 
+
+    private fun maybeResyncTarget(now: Long) {
+        val target = targetConnectedPcIp ?: return
+        if (!shouldResyncTarget(
+                lastSeenMs = pcLastSeen[target],
+                lastAttemptMs = lastResyncAttemptMs,
+                nowMs = now,
+                silenceMs = TARGET_RESYNC_SILENCE_MS,
+                retryMs = TARGET_RESYNC_RETRY_MS
+            )
+        ) {
+            return
+        }
+        if (!resyncInFlight.compareAndSet(false, true)) return
+        lastResyncAttemptMs = now
+        serviceScope.launch {
+            try {
+                val ack = ControlClient.query(
+                    host = target,
+                    port = CONTROL_PORT,
+                    timeoutMs = TARGET_RESYNC_TIMEOUT_MS,
+                    attempts = 1
+                )
+                if (ack == null || ack.role != "receiver") return@launch
+                if (targetConnectedPcIp != target) return@launch
+                val knownId = targetConnectedPcId
+                if (knownId != null && knownId != ack.deviceId) {
+                    FileLogger.w(TAG, "Not resyncing $target: device identity changed")
+                    return@launch
+                }
+                val address = try {
+                    InetAddress.getByName(target)
+                } catch (e: Exception) {
+                    null
+                } ?: return@launch
+
+                discoveredPcs[target] = address
+                pcDataPorts[target] = ack.port
+                pcInfoMap[target] = PcInfo(ack.name, ack.deviceType, ack.osVersion)
+                pcLastSeen[target] = System.currentTimeMillis()
+                targetConnectedPcId = ack.deviceId
+                selectedPcIp = address
+                lastSentTrackKey = ""
+
+                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                    .putString("targetConnectedPcId", ack.deviceId)
+                    .apply()
+                MediaStateRepository.updateAvailablePcs(
+                    discoveredPcs.keys().toList(),
+                    pcInfoMap.toMap()
+                )
+                MediaStateRepository.updateSelectedPcIp(target)
+                Handler(Looper.getMainLooper()).post {
+                    refreshForegroundNotification()
+                }
+                sendActiveMediaState()
+                FileLogger.i(TAG, "Resynced target $target to ${ack.name}:${ack.port}")
+            } catch (e: Exception) {
+                FileLogger.w(TAG, "Target resync failed for $target: $e")
+            } finally {
+                resyncInFlight.set(false)
+            }
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
