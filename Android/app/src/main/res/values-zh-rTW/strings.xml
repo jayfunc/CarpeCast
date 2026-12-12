@@ -17,6 +17,13 @@
     <string name="connection_status">連線狀態</string>
     <string name="grant_service_permission">授予通知監聽權限</string>
     <string name="disconnect">斷開連線</string>
+    <string name="add_pc">手動新增電腦</string>
+    <string name="add_pc_title">透過 IP 連線電腦</string>
+    <string name="add_pc_ip_label">電腦 IP 位址</string>
+    <string name="add_pc_connecting">正在連線…</string>
+    <string name="add_pc_failed">無法連線到該電腦，請檢查 IP 位址以及電腦端是否已執行 CarpeCast。</string>
+    <string name="add_pc_not_receiver">該裝置不是 CarpeCast 接收端。</string>
+    <string name="connect">連線</string>
 
     
     <string name="nav_player">播放控制</string>

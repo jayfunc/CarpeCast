@@ -93,6 +93,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +120,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 @Composable
@@ -236,6 +240,7 @@ fun CarpeCastTheme(
 @Composable
 fun MainScreen() {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showAddPcDialog by remember { mutableStateOf(false) }
     val navController = rememberNavController()
     val mediaState by MediaStateRepository.currentState.collectAsStateWithLifecycle()
 
@@ -270,6 +275,16 @@ fun MainScreen() {
                             else -> R.string.app_name
                         }
                         Text(stringResource(titleRes))
+                    },
+                    actions = {
+                        if (selectedTab == 1) {
+                            IconButton(onClick = { showAddPcDialog = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_add),
+                                    contentDescription = stringResource(R.string.add_pc)
+                                )
+                            }
+                        }
                     })
             }, bottomBar = {
                 NavigationBar {
@@ -320,6 +335,9 @@ fun MainScreen() {
                             2 -> SettingsScreen(onNavigateToSources = { navController.navigate("sources") })
                         }
                     }
+                }
+                if (showAddPcDialog) {
+                    AddPcDialog(onDismiss = { showAddPcDialog = false })
                 }
             }
         }
@@ -1600,6 +1618,99 @@ fun AllowedSourcesScreen(onBack: () -> Unit) {
             } // Close else block
         }
     }
+}
+
+@Composable
+fun AddPcDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var ip by remember { mutableStateOf("") }
+    var connecting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!connecting) onDismiss() },
+        title = { Text(stringResource(R.string.add_pc_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = ip,
+                    onValueChange = {
+                        ip = it.trim()
+                        error = null
+                    },
+                    singleLine = true,
+                    enabled = !connecting,
+                    label = { Text(stringResource(R.string.add_pc_ip_label)) },
+                    placeholder = { Text("192.168.1.100") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                )
+                if (connecting) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.add_pc_connecting),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                error?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !connecting && ip.isNotBlank(),
+                onClick = {
+                    connecting = true
+                    error = null
+                    scope.launch {
+                        val ack = withContext(Dispatchers.IO) { ControlClient.query(ip) }
+                        connecting = false
+                        if (ack == null) {
+                            error = context.getString(R.string.add_pc_failed)
+                        } else if (ack.role != "receiver") {
+                            error = context.getString(R.string.add_pc_not_receiver)
+                        } else {
+                            context.startService(
+                                Intent(context, MediaSyncService::class.java).apply {
+                                    action = "ACTION_ADD_PC"
+                                    putExtra("ip", ip)
+                                    putExtra("port", ack.port)
+                                    putExtra("name", ack.name)
+                                    putExtra("type", ack.deviceType)
+                                    putExtra("os", ack.osVersion)
+                                    putExtra("deviceId", ack.deviceId)
+                                }
+                            )
+                            onDismiss()
+                        }
+                    }
+                }
+            ) {
+                Text(stringResource(R.string.connect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !connecting) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable

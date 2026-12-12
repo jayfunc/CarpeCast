@@ -17,6 +17,13 @@
     <string name="connection_status">接続ステータス</string>
     <string name="grant_service_permission">通知へのアクセスを許可</string>
     <string name="disconnect">切断</string>
+    <string name="add_pc">PC を手動で追加</string>
+    <string name="add_pc_title">IP アドレスで PC に接続</string>
+    <string name="add_pc_ip_label">PC の IP アドレス</string>
+    <string name="add_pc_connecting">接続中…</string>
+    <string name="add_pc_failed">PC に接続できません。IP アドレスと、PC 側で CarpeCast が実行中か確認してください。</string>
+    <string name="add_pc_not_receiver">このデバイスは CarpeCast の受信側ではありません。</string>
+    <string name="connect">接続</string>
 
     
     <string name="nav_player">プレーヤー</string>

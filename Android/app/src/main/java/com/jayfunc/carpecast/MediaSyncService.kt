@@ -62,6 +62,8 @@ class MediaSyncService : NotificationListenerService() {
 
     @Volatile
     private var targetConnectedPcIp: String? = null
+    @Volatile
+    private var targetConnectedPcId: String? = null
     private var lastNotificationOnline: Boolean? = null
     private var lastNotificationName: String? = null
 
@@ -126,6 +128,7 @@ class MediaSyncService : NotificationListenerService() {
         // commandPort is dynamically allocated now, no need to read it from prefs
         
         targetConnectedPcIp = prefs.getString("targetConnectedPcIp", null)
+        targetConnectedPcId = prefs.getString("targetConnectedPcId", null)
         
         targetConnectedPcIp?.let { ipStr ->
             try {
@@ -691,8 +694,12 @@ class MediaSyncService : NotificationListenerService() {
                             Commands.CONNECT_REQUEST -> {
                                 val ipStr = packet.address.hostAddress
                                 targetConnectedPcIp = ipStr
+                                targetConnectedPcId = null
                                 ipStr?.let { pcLastSeen[it] = System.currentTimeMillis() }
-                                getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("targetConnectedPcIp", ipStr).apply()
+                                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                                    .putString("targetConnectedPcIp", ipStr)
+                                    .remove("targetConnectedPcId")
+                                    .apply()
                                 selectedPcIp = packet.address
                                 MediaStateRepository.updateSelectedPcIp(ipStr)
                                 // Reset art key so the next send includes the current art for the new receiver
@@ -704,7 +711,11 @@ class MediaSyncService : NotificationListenerService() {
                             }
                             Commands.DISCONNECT_REQUEST -> {
                                 targetConnectedPcIp = null
-                                getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("targetConnectedPcIp").apply()
+                                targetConnectedPcId = null
+                                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                                    .remove("targetConnectedPcIp")
+                                    .remove("targetConnectedPcId")
+                                    .apply()
                                 if (selectedPcIp?.hostAddress == packet.address.hostAddress) {
                                     selectedPcIp = null
                                     MediaStateRepository.updateSelectedPcIp(null)
@@ -782,12 +793,60 @@ class MediaSyncService : NotificationListenerService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
 
+        if (action == "ACTION_ADD_PC") {
+            val ipStr = intent.getStringExtra("ip")
+            val dataPort = intent.getIntExtra("port", 0)
+            if (!ipStr.isNullOrBlank() && dataPort in 1..65535) {
+                try {
+                    val address = InetAddress.getByName(ipStr)
+                    val name = intent.getStringExtra("name") ?: "PC"
+                    val deviceType = intent.getStringExtra("type") ?: "Desktop"
+                    val osVersion = intent.getStringExtra("os") ?: "Windows"
+
+                    targetConnectedPcId = intent.getStringExtra("deviceId")
+                    discoveredPcs[ipStr] = address
+                    pcDataPorts[ipStr] = dataPort
+                    pcInfoMap[ipStr] = PcInfo(name, deviceType, osVersion)
+                    pcLastSeen[ipStr] = System.currentTimeMillis()
+                    targetConnectedPcIp = ipStr
+                    selectedPcIp = address
+
+                    MediaStateRepository.updateAvailablePcs(
+                        discoveredPcs.keys().toList(),
+                        pcInfoMap.toMap(),
+                    )
+                    MediaStateRepository.updateSelectedPcIp(ipStr)
+                    lastSentTrackKey = ""
+
+                    val editor = getSharedPreferences("settings", Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("targetConnectedPcIp", ipStr)
+                    if (targetConnectedPcId != null) {
+                        editor.putString("targetConnectedPcId", targetConnectedPcId)
+                    } else {
+                        editor.remove("targetConnectedPcId")
+                    }
+                    editor.apply()
+
+                    refreshForegroundNotification()
+                    sendActiveMediaState()
+                } catch (e: Exception) {
+                    FileLogger.w(TAG, "Manual IP connect failed: $e")
+                }
+            }
+            return START_STICKY
+        }
+
         if (action == "ACTION_SELECT_PC") {
             val ipStr = intent.getStringExtra("ip")
             if (ipStr != null && discoveredPcs.containsKey(ipStr)) {
                 targetConnectedPcIp = ipStr
+                targetConnectedPcId = null
                 pcLastSeen[ipStr] = System.currentTimeMillis()
-                getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("targetConnectedPcIp", ipStr).apply()
+                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                    .putString("targetConnectedPcIp", ipStr)
+                    .remove("targetConnectedPcId")
+                    .apply()
                 selectedPcIp = discoveredPcs[ipStr]
                 MediaStateRepository.updateSelectedPcIp(ipStr)
                 lastSentTrackKey = "" // Reset so art is included in the first packet to new receiver
@@ -800,7 +859,11 @@ class MediaSyncService : NotificationListenerService() {
         if (action == "ACTION_DISCONNECT_PC") {
             sendDisconnectToPc()
             targetConnectedPcIp = null
-            getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("targetConnectedPcIp").apply()
+            targetConnectedPcId = null
+            getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                .remove("targetConnectedPcIp")
+                .remove("targetConnectedPcId")
+                .apply()
             selectedPcIp = null
             MediaStateRepository.updateSelectedPcIp(null)
             refreshForegroundNotification()
