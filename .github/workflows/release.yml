@@ -182,6 +182,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Select macOS 26 SDK
+        run: |
+          if compgen -G "/Applications/Xcode_26*.app" > /dev/null; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          fi
+          SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
+          echo "macOS SDK: $SDK_VERSION"
+          if [ "${SDK_VERSION%%.*}" -lt 26 ]; then
+            echo "::error::Building the Mac app requires the macOS 26 SDK or newer"
+            exit 1
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

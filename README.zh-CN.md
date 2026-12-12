@@ -16,7 +16,7 @@ CarpeCast 拾音 是一个在局域网内将 Android 或 macOS 设备的媒体�
 
 - **Windows**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases) | [Microsoft Store](https://apps.microsoft.com/detail/9PNM741WNTGZ)
 - **Android**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases)
-- **Mac (实验性)**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases)
+- **Mac (实验性，需 macOS 26 及以上)**: [GitHub Releases](https://github.com/jayfunc/CarpeCast/releases)
 
 ## 功能
 
@@ -87,9 +87,9 @@ dotnet build Windows\CarpeCast.csproj -p:Platform=x64 -p:AppxPackage=true -p:App
 
 安装生成的 `Windows\AppPackages\CarpeCast_*_Test\CarpeCast_*.msix`，或使用 Visual Studio 的部署操作。应用使用包身份保存设置，因此不支持直接运行未打包的 exe。
 
-### Mac (实验性)
+### Mac (实验性，需 macOS 26 及以上)
 
-**要求：** 安装 Xcode Command Line Tools（`swiftc`）的 macOS，或使用 GitHub Actions 的 macOS runner；生成 App 图标需要 Python 3 与 Pillow。
+**要求：** macOS 26（Tahoe）及以上，并安装 Xcode 26 Command Line Tools（macOS 26 SDK），或使用 GitHub Actions 的 macOS runner；生成 App 图标需要 Python 3 与 Pillow。
 
 macOS 发送端是 SwiftUI 应用，支持设置持久化、菜单栏图标和手动 IP 连接。它通过 `MediaRemote` 读取全局媒体状态，并在需要时回退到 `AppleScript` 控制 Apple Music 或 Spotify。
 
