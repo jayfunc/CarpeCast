@@ -66,6 +66,7 @@ class MediaSyncService : NotificationListenerService() {
     private var targetConnectedPcId: String? = null
     private var lastNotificationOnline: Boolean? = null
     private var lastNotificationName: String? = null
+    private var lastNotificationHasTarget: Boolean? = null
 
     // Album art caching: only compress + send when track changes
     private var lastSentTrackKey: String = ""
@@ -200,6 +201,7 @@ class MediaSyncService : NotificationListenerService() {
         val notification = buildNotification()
         lastNotificationOnline = isTargetPcOnline()
         lastNotificationName = targetConnectedPcIp?.let { pcInfoMap[it]?.name }
+        lastNotificationHasTarget = targetConnectedPcIp != null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -252,7 +254,7 @@ class MediaSyncService : NotificationListenerService() {
         } else {
             getString(R.string.notification_title_idle)
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(contentText)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -260,7 +262,21 @@ class MediaSyncService : NotificationListenerService() {
             .setOngoing(true)
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+        if (targetConnectedPcIp != null) {
+            val disconnectIntent = PendingIntent.getService(
+                this, 1,
+                Intent(this, MediaSyncService::class.java).apply {
+                    action = "ACTION_DISCONNECT_PC"
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                0,
+                getString(R.string.disconnect),
+                disconnectIntent
+            )
+        }
+        return builder.build()
     }
 
     private fun updateForegroundNotification() {
@@ -271,11 +287,15 @@ class MediaSyncService : NotificationListenerService() {
     private fun refreshForegroundNotification() {
         val name = targetConnectedPcIp?.let { pcInfoMap[it]?.name }
         val online = isTargetPcOnline()
-        if (lastNotificationOnline == online && lastNotificationName == name) {
+        val hasTarget = targetConnectedPcIp != null
+        if (lastNotificationOnline == online
+            && lastNotificationName == name
+            && lastNotificationHasTarget == hasTarget) {
             return
         }
         lastNotificationOnline = online
         lastNotificationName = name
+        lastNotificationHasTarget = hasTarget
         updateForegroundNotification()
     }
 
