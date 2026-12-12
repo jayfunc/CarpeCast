@@ -104,7 +104,7 @@ bash build.sh
 cp AppIcon.icns build/CarpeCast.app/Contents/Resources/
 ```
 
-The **macOS Checks** workflow runs the Swift protocol tests and the same build on Mac changes. Release tags package the app as a zip.
+The **macOS Checks** workflow runs the Swift protocol tests and the same build on Mac changes, and uploads a runnable `CarpeCast-Mac-<sha>.zip` artifact for manual testing. The artifact is ad-hoc signed; if Gatekeeper blocks it, right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine CarpeCast.app`. Release tags package the app as a zip.
 
 *Note:*
 * The Mac sender discovers Windows receivers on UDP 5001. If broadcasts are blocked, use **Add by IP** (UDP 5004).
