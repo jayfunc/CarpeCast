@@ -72,3 +72,32 @@ jobs:
         chmod +x build.sh
         ./build.sh
         cp AppIcon.icns build/CarpeCast.app/Contents/Resources/
+
+    - name: Package app for manual testing
+      working-directory: ./Mac
+      run: |
+        ditto -c -k --sequesterRsrc --keepParent \
+          build/CarpeCast.app \
+          "CarpeCast-Mac-${GITHUB_SHA::7}.zip"
+        ls -lh CarpeCast-Mac-*.zip
+
+    - name: Upload runnable app
+      uses: actions/upload-artifact@v4
+      with:
+        name: carpecast-mac
+        path: Mac/CarpeCast-Mac-*.zip
+        if-no-files-found: error
+        retention-days: 14
+
+    - name: Write manual testing note
+      run: |
+        {
+          echo "### macOS build for manual testing"
+          echo ""
+          echo "Download the \`carpecast-mac\` artifact, unzip it, and open \`CarpeCast.app\` on macOS 26 or later."
+          echo "The app is ad-hoc signed; if Gatekeeper blocks it, right-click the app and choose **Open**, or run:"
+          echo ""
+          echo '```'
+          echo "xattr -dr com.apple.quarantine CarpeCast.app"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

@@ -104,7 +104,7 @@ bash build.sh
 cp AppIcon.icns build/CarpeCast.app/Contents/Resources/
 ```
 
-**macOS Checks** 工作流会在 Mac 改动时运行 Swift 协议测试并执行同样的构建；打 tag 时会把 App 打包为 zip 发布。
+**macOS Checks** 工作流会在 Mac 改动时运行 Swift 协议测试并执行同样的构建，还会上传可运行的 `CarpeCast-Mac-<sha>.zip` 产物用于手动测试；打 tag 时会把 App 打包为 zip 发布。产物为临时签名，若被 Gatekeeper 拦截，请右键应用选择“打开”，或执行 `xattr -dr com.apple.quarantine CarpeCast.app`。
 
 *注意事项：*
 * Mac 发送端通过 UDP 5001 发现 Windows 接收端；广播被阻断时使用 **Add by IP**（UDP 5004）。
