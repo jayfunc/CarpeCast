@@ -14,12 +14,14 @@ on:
       - 'Windows/**'
       - 'shared/protocol/schema/**'
       - 'shared/protocol/vectors/**'
+      - 'NuGet.config'
       - '.github/workflows/windows.yml'
   pull_request:
     paths:
       - 'Windows/**'
       - 'shared/protocol/schema/**'
       - 'shared/protocol/vectors/**'
+      - 'NuGet.config'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
 
