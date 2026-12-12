@@ -1,21 +1,23 @@
 import Foundation
 import AppKit
+import Observation
 
-class MediaManager: ObservableObject {
+@Observable
+final class MediaManager {
     static let shared = MediaManager()
     private static let allowAllSourcesKey = "allowAllSources"
     private static let allowedSourcesKey = "allowedSources"
-    
-    @Published var title: String = ""
-    @Published var artist: String = ""
-    @Published var album: String = ""
-    @Published var isPlaying: Bool = false
-    @Published var position: Double = 0.0
-    @Published var duration: Double = 0.0
-    @Published var playbackSpeed: Double = 1.0
-    @Published var albumArtBase64: String = ""
-    @Published var lastFetchMethod: String = ""
-    @Published var sourceBundleIdentifier: String?
+
+    var title: String = ""
+    var artist: String = ""
+    var album: String = ""
+    var isPlaying: Bool = false
+    var position: Double = 0.0
+    var duration: Double = 0.0
+    var playbackSpeed: Double = 1.0
+    var albumArtBase64: String = ""
+    var lastFetchMethod: String = ""
+    var sourceBundleIdentifier: String?
     
     private var updateTimer: Timer?
 

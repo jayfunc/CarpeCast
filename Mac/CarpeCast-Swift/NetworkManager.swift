@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import Observation
 
 struct DiscoveredDevice: Identifiable, Hashable {
     let id = UUID()
@@ -11,11 +12,12 @@ struct DiscoveredDevice: Identifiable, Hashable {
     var isManual: Bool = false
 }
 
-class NetworkManager: ObservableObject {
+@Observable
+final class NetworkManager {
     static let shared = NetworkManager()
-    
-    @Published var discoveredDevices: [DiscoveredDevice] = []
-    @Published var connectedDevice: DiscoveredDevice? = nil
+
+    var discoveredDevices: [DiscoveredDevice] = []
+    var connectedDevice: DiscoveredDevice? = nil
     
     var deviceName: String {
         let saved = UserDefaults.standard.string(forKey: "deviceName")?
