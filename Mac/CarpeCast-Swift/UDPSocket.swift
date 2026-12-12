@@ -77,6 +77,28 @@ class UDPSocket {
         let data = string.data(using: .utf8) ?? Data()
         send(data: data, to: ip, port: port)
     }
+
+    func receiveWithTimeout(timeoutMs: Int) -> String? {
+        guard socketFD >= 0 else { return nil }
+        var timeout = timeval(
+            tv_sec: timeoutMs / 1000,
+            tv_usec: Int32((timeoutMs % 1000) * 1000)
+        )
+        setsockopt(
+            socketFD,
+            SOL_SOCKET,
+            SO_RCVTIMEO,
+            &timeout,
+            socklen_t(MemoryLayout<timeval>.size)
+        )
+        var buffer = [UInt8](repeating: 0, count: 65535)
+        let bytesRead = recvfrom(socketFD, &buffer, buffer.count, 0, nil, nil)
+        guard bytesRead > 0 else { return nil }
+        return String(
+            data: Data(buffer[0..<Int(bytesRead)]),
+            encoding: .utf8
+        )
+    }
     
     func send(data: Data, to ip: String, port: UInt16) {
         if socketFD < 0 {

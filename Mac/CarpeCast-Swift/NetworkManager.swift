@@ -8,6 +8,7 @@ struct DiscoveredDevice: Identifiable, Hashable {
     var port: Int
     var type: String
     var lastSeen: Date = Date()
+    var isManual: Bool = false
 }
 
 class NetworkManager: ObservableObject {
@@ -111,6 +112,66 @@ class NetworkManager: ObservableObject {
         syncSocket?.close()
         syncSocket = nil
     }
+
+    func addDeviceByIP(_ host: String, completion: @escaping (String?) -> Void) {
+        let trimmed = host.trimmingCharacters(in: .whitespaces)
+        var addr = in_addr()
+        guard inet_pton(AF_INET, trimmed, &addr) == 1 else {
+            completion("Enter a valid IP address.")
+            return
+        }
+
+        DispatchQueue.global().async {
+            let ack = self.queryControl(host: trimmed)
+            DispatchQueue.main.async {
+                guard let ack = ack else {
+                    completion("Couldn't reach that PC. Check the IP and that CarpeCast is running on it.")
+                    return
+                }
+                guard ack.role == "receiver" else {
+                    completion("That device isn't a CarpeCast receiver.")
+                    return
+                }
+
+                var device = DiscoveredDevice(
+                    ip: trimmed,
+                    name: ack.name,
+                    port: ack.port,
+                    type: ack.deviceType,
+                    isManual: true
+                )
+                if let idx = self.discoveredDevices.firstIndex(where: { $0.ip == trimmed }) {
+                    device.lastSeen = Date()
+                    self.discoveredDevices[idx] = device
+                } else {
+                    self.discoveredDevices.append(device)
+                }
+                self.connectToDevice(device)
+                completion(nil)
+            }
+        }
+    }
+
+    private func queryControl(
+        host: String,
+        timeoutMs: Int = 1500,
+        attempts: Int = 3
+    ) -> ControlAck? {
+        let socket = UDPSocket()
+        guard socket.bind(port: 0) else { return nil }
+        defer { socket.close() }
+
+        for _ in 0..<attempts {
+            socket.send(string: buildControlHello(), to: host, port: 5004)
+            guard let response = socket.receiveWithTimeout(timeoutMs: timeoutMs) else {
+                continue
+            }
+            if case .ack(let ack) = parseControlMessage(response) {
+                return ack
+            }
+        }
+        return nil
+    }
     
     private func startDiscoveryListener() {
         discoverySocket = UDPSocket()
@@ -156,6 +217,7 @@ class NetworkManager: ObservableObject {
             guard let self = self else { return }
             let now = Date()
             self.discoveredDevices.removeAll { device in
+                if device.isManual { return false }
                 let isLost = now.timeIntervalSince(device.lastSeen) > 10.0
                 if isLost && self.connectedDevice?.ip == device.ip {
                     self.disconnect(clearTarget: false)

@@ -4,12 +4,19 @@ import AppKit
 struct DevicesView: View {
     @ObservedObject var networkManager = NetworkManager.shared
     @AppStorage("language") private var language: String = "System"
+    @State private var isAddingByIP = false
     
     var body: some View {
         VStack(alignment: .leading) {
-            Text(localized("Discovered Devices"))
-                .font(.headline)
-                .padding(.bottom, 10)
+            HStack {
+                Text(localized("Discovered Devices"))
+                    .font(.headline)
+                Spacer()
+                Button(localized("Add by IP")) {
+                    isAddingByIP = true
+                }
+            }
+            .padding(.bottom, 10)
             
             if networkManager.discoveredDevices.isEmpty {
                 VStack(spacing: 20) {
@@ -49,6 +56,75 @@ struct DevicesView: View {
             Spacer()
         }
         .padding()
+        .sheet(isPresented: $isAddingByIP) {
+            AddDeviceByIPView { isAddingByIP = false }
+        }
+    }
+    
+    private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
+}
+
+struct AddDeviceByIPView: View {
+    @ObservedObject var networkManager = NetworkManager.shared
+    @AppStorage("language") private var language: String = "System"
+    let onClose: () -> Void
+    
+    @State private var ip = ""
+    @State private var isConnecting = false
+    @State private var errorMessage: String? = nil
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(localized("Connect to PC by IP"))
+                .font(.headline)
+            Text(localized("PC IP address"))
+                .font(.caption)
+                .foregroundColor(.secondary)
+            TextField("192.168.1.100", text: $ip)
+                .textFieldStyle(RoundedBorderTextFieldStyle())
+                .disabled(isConnecting)
+            if let errorMessage = errorMessage {
+                Text(localized(errorMessage))
+                    .font(.caption)
+                    .foregroundColor(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if isConnecting {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(localized("Connecting…"))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            HStack {
+                Spacer()
+                Button(localized("Cancel")) {
+                    onClose()
+                }
+                .disabled(isConnecting)
+                Button(localized("Connect")) {
+                    connect()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isConnecting || ip.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+    }
+    
+    private func connect() {
+        isConnecting = true
+        errorMessage = nil
+        networkManager.addDeviceByIP(ip) { error in
+            isConnecting = false
+            if let error = error {
+                errorMessage = error
+            } else {
+                onClose()
+            }
+        }
     }
     
     private func localized(_ key: String) -> String { getLocalizedString(key, language: language) }
@@ -398,6 +474,13 @@ func getLocalizedString(_ key: String, language: String) -> String {
         case "Connect": return "連接"
         case "Disconnect": return "斷開"
         case "Waiting for Windows client to connect...": return "正在等待 Windows 端連接..."
+        case "Add by IP": return "手動新增電腦"
+        case "Connect to PC by IP": return "透過 IP 連線電腦"
+        case "PC IP address": return "電腦 IP 位址"
+        case "Connecting…": return "正在連線…"
+        case "Enter a valid IP address.": return "請輸入有效的 IP 位址。"
+        case "Couldn't reach that PC. Check the IP and that CarpeCast is running on it.": return "無法連線到該電腦，請檢查 IP 位址以及電腦端是否已執行 CarpeCast。"
+        case "That device isn't a CarpeCast receiver.": return "該裝置不是 CarpeCast 接收端。"
         case "System Permissions": return "系統權限"
         case "Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback.": return "請在「系統設定 -> 隱私權與安全性 -> 自動化」中授予權限，以允許 CarpeCast 控制播放。"
         case "Troubleshooting": return "疑難排解"
@@ -444,6 +527,13 @@ func getLocalizedString(_ key: String, language: String) -> String {
         case "Connect": return "连接"
         case "Disconnect": return "断开"
         case "Waiting for Windows client to connect...": return "正在等待 Windows 端连接..."
+        case "Add by IP": return "手动添加电脑"
+        case "Connect to PC by IP": return "通过 IP 连接电脑"
+        case "PC IP address": return "电脑 IP 地址"
+        case "Connecting…": return "正在连接…"
+        case "Enter a valid IP address.": return "请输入有效的 IP 地址。"
+        case "Couldn't reach that PC. Check the IP and that CarpeCast is running on it.": return "无法连接该电脑，请检查 IP 地址以及电脑端是否已运行 CarpeCast。"
+        case "That device isn't a CarpeCast receiver.": return "该设备不是 CarpeCast 接收端。"
         case "System Permissions": return "系统权限"
         case "Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback.": return "请在“系统设置 -> 隐私与安全性 -> 自动化”中授予权限，以允许 CarpeCast 控制媒体播放。"
         case "Troubleshooting": return "疑难解答"
@@ -490,6 +580,13 @@ func getLocalizedString(_ key: String, language: String) -> String {
         case "Connect": return "接続"
         case "Disconnect": return "切断"
         case "Waiting for Windows client to connect...": return "Windowsクライアントの接続を待機中..."
+        case "Add by IP": return "PC を手動で追加"
+        case "Connect to PC by IP": return "IP アドレスで PC に接続"
+        case "PC IP address": return "PC の IP アドレス"
+        case "Connecting…": return "接続中…"
+        case "Enter a valid IP address.": return "有効な IP アドレスを入力してください。"
+        case "Couldn't reach that PC. Check the IP and that CarpeCast is running on it.": return "PC に接続できません。IP アドレスと、PC 側で CarpeCast が実行中か確認してください。"
+        case "That device isn't a CarpeCast receiver.": return "このデバイスは CarpeCast の受信側ではありません。"
         case "System Permissions": return "システム権限"
         case "Please grant Automation permissions in System Settings -> Privacy & Security to allow CarpeCast to control playback.": return "CarpeCastによる再生制御を許可するには、「システム設定 -> プライバシーとセキュリティ -> オートメーション」で権限を付与してください。"
         case "Troubleshooting": return "トラブルシューティング"
